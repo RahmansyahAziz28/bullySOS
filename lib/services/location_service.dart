@@ -1,0 +1,163 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:geolocator/geolocator.dart';
+
+class LocationService {
+  static Timer? _locationTimer;
+
+  /// Request location permission from user
+  static Future<bool> requestPermission() async {
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      debugPrint('[Location] Location services disabled');
+      return false;
+    }
+
+    LocationPermission permission = await Geolocator.checkPermission();
+
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        debugPrint('[Location] Permission denied');
+        return false;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      debugPrint('[Location] Permission denied forever');
+      return false;
+    }
+
+    return true;
+  }
+
+  /// Get the current position once
+  static Future<Position?> getCurrentPosition() async {
+    try {
+      final hasPermission = await requestPermission();
+      if (!hasPermission) return null;
+
+      return await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 10),
+      );
+    } catch (e) {
+      debugPrint('[Location] getCurrentPosition error: $e');
+      return null;
+    }
+  }
+
+  /// Initialize background service (call once at app startup)
+  static Future<void> initializeBackgroundService() async {
+    final service = FlutterBackgroundService();
+
+    await service.configure(
+      androidConfiguration: AndroidConfiguration(
+        onStart: onBackgroundServiceStart,
+        autoStart: false,
+        isForegroundMode: true,
+        notificationChannelId: 'safealert_location',
+        initialNotificationTitle: 'SafeAlert',
+        initialNotificationContent: 'SOS Active – Sharing location...',
+        foregroundServiceNotificationId: 888,
+      ),
+      iosConfiguration: IosConfiguration(
+        autoStart: false,
+        onForeground: onBackgroundServiceStart,
+      ),
+    );
+  }
+
+  /// Start the background GPS tracking service
+  static Future<void> startBackgroundTracking({
+    required String sessionId,
+    required void Function(double lat, double lng) onLocationUpdate,
+  }) async {
+    debugPrint('[Location] Starting background tracking for session: $sessionId');
+
+    // Also start a local timer for immediate updates
+    _locationTimer?.cancel();
+    _locationTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      final position = await getCurrentPosition();
+      if (position != null) {
+        onLocationUpdate(position.latitude, position.longitude);
+      }
+    });
+
+    // Start background service
+    final service = FlutterBackgroundService();
+    await service.startService();
+    service.invoke('startTracking', {'sessionId': sessionId});
+  }
+
+  /// Stop the background GPS tracking service
+  static Future<void> stopBackgroundTracking() async {
+    debugPrint('[Location] Stopping background tracking');
+    _locationTimer?.cancel();
+    _locationTimer = null;
+
+    final service = FlutterBackgroundService();
+    service.invoke('stopTracking');
+    service.invoke('stopSelf');
+  }
+}
+  
+/// Background isolate entry point — must be top-level
+@pragma('vm:entry-point')
+void onBackgroundServiceStart(ServiceInstance service) async {
+  debugPrint('[BG Service] Started');
+
+  if (service is AndroidServiceInstance) {
+    service.on('setAsForeground').listen((_) {
+      service.setAsForegroundService();
+    });
+
+    service.on('setAsBackground').listen((_) {
+      service.setAsBackgroundService();
+    });
+  }
+
+  service.on('stopSelf').listen((_) {
+    service.stopSelf();
+  });
+
+  service.on('stopTracking').listen((_) {
+    debugPrint('[BG Service] Stop tracking requested');
+    service.stopSelf();
+  });
+
+  service.on('startTracking').listen((data) async {
+    final sessionId = data?['sessionId'] as String?;
+    if (sessionId == null) return;
+
+    debugPrint('[BG Service] Tracking for session: $sessionId');
+
+    // Update location every 5 seconds
+    Timer.periodic(const Duration(seconds: 5), (timer) async {
+      try {
+        bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (!serviceEnabled) return;
+
+        final position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 8),
+        );
+
+        // Notify the main isolate
+        service.invoke('locationUpdate', {
+          'sessionId': sessionId,
+          'latitude': position.latitude,
+          'longitude': position.longitude,
+          'timestamp': DateTime.now().toIso8601String(),
+        });
+
+        debugPrint(
+          '[BG Service] Location updated: ${position.latitude}, ${position.longitude}',
+        );
+      } catch (e) {
+        debugPrint('[BG Service] Location update error: $e');
+      }
+    });
+  });
+}

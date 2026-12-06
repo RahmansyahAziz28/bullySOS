@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "576344594874",
+    "project_id": "bullyfy-241c9",
+    "storage_bucket": "bullyfy-241c9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:576344594874:android:6dd45bedde3a759843e583",
+        "android_client_info": {
+          "package_name": "com.example.bullyfy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA1on71wHqUWcbHb7Jglt9JzzVv6d0SheY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
