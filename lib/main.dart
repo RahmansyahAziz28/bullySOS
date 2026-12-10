@@ -7,6 +7,7 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/map_screen.dart';
 import 'services/location_service.dart';
+import 'services/permission_service.dart';
 import 'utils/notification_handler.dart';
 
 // Global navigator key for notification-driven navigation
@@ -78,10 +79,23 @@ class SafeAlertApp extends StatelessWidget {
   }
 }
 
-class _AppRoot extends StatelessWidget {
+class _AppRoot extends StatefulWidget {
   final String? initialSessionId;
 
   const _AppRoot({this.initialSessionId});
+
+  @override
+  State<_AppRoot> createState() => _AppRootState();
+}
+
+class _AppRootState extends State<_AppRoot> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PermissionService.requestAllOnStartup();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -120,8 +134,9 @@ class _AppRoot extends StatelessWidget {
         }
 
         // Logged in — if we were opened from a notification, go to map
-        if (initialSessionId != null && initialSessionId!.isNotEmpty) {
-          return MapScreen(sessionId: initialSessionId!);
+        if (widget.initialSessionId != null &&
+            widget.initialSessionId!.isNotEmpty) {
+          return MapScreen(sessionId: widget.initialSessionId!);
         }
 
         // Normal home screen

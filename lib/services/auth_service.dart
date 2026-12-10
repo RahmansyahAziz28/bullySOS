@@ -51,6 +51,7 @@ class AuthService {
       );
 
       await _firestoreService.saveUser(userModel);
+      await user.sendEmailVerification();
       return userModel;
     } on FirebaseAuthException catch (e) {
       debugPrint('[Auth] Register error: ${e.code} - ${e.message}');
@@ -117,29 +118,24 @@ class AuthService {
     }
   }
 
-  /// Send password reset email (optionally validating phone number if provided)
-  Future<void> sendPasswordReset({
-    required String email,
-    String? phone,
-  }) async {
-    final trimmedEmail = email.trim();
-    final trimmedPhone = phone?.trim() ?? '';
+  /// Send password reset email
+  Future<void> sendPasswordReset({required String email}) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
 
-    if (trimmedPhone.isNotEmpty) {
-      final user = await _firestoreService.findUserByEmail(trimmedEmail);
-      if (user != null && user.phone.isNotEmpty) {
-        final inputDigits = trimmedPhone.replaceAll(RegExp(r'[^0-9]'), '');
-        final savedDigits = user.phone.replaceAll(RegExp(r'[^0-9]'), '');
-        if (inputDigits != savedDigits) {
-          throw FirebaseAuthException(
-            code: 'phone-mismatch',
-            message: 'Nomor telepon tidak sesuai dengan akun ini.',
-          );
-        }
-      }
-    }
+  /// Reload current user and check whether their email has been verified
+  Future<bool> reloadAndCheckEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    return _auth.currentUser?.emailVerified ?? false;
+  }
 
-    await _auth.sendPasswordResetEmail(email: trimmedEmail);
+  /// Resend verification email to the signed-in user
+  Future<void> resendVerificationEmail() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    await user.sendEmailVerification();
   }
 
   /// Login and refresh FCM token in Firestore

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
+import '../utils/validators.dart';
 
 /// Shared management view for:
 /// - Admin -> adding & listing Guru (email, nama, nomor telepon, password)
@@ -135,13 +136,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                   label: 'Email',
                   icon: Icons.email_outlined,
                   keyboardType: TextInputType.emailAddress,
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Masukkan email';
-                    if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(v.trim())) {
-                      return 'Format email tidak valid';
-                    }
-                    return null;
-                  },
+                  validator: Validators.validateEmail,
                 ),
                 if (_needsPhone) ...[
                   const SizedBox(height: 12),

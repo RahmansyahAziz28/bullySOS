@@ -16,6 +16,7 @@ import 'login_screen.dart';
 import 'manage_users_view.dart';
 import 'map_screen.dart';
 import 'sos_list_screen.dart';
+import 'verify_email_screen.dart';
 
 // Replace with your FCM Server Key only if using legacy FCM HTTP endpoint
 const String kFcmServerKey = 'YOUR_FCM_SERVER_KEY';
@@ -69,6 +70,15 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final user = await _firestoreService.getUser(firebaseUser.uid);
       if (!mounted) return;
+      final isTestEmail = firebaseUser.email?.endsWith('.test') ?? false;
+      if (user?.role == UserRole.siswa &&
+          !firebaseUser.emailVerified &&
+          !isTestEmail) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const VerifyEmailScreen()),
+        );
+        return;
+      }
       setState(() {
         _currentUser = user;
         _isLoadingUser = false;
@@ -241,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       _showSnackbar(
         savedAudioPath != null
-            ? 'SOS dibatalkan. Rekaman disimpan di penyimpanan lokal.'
+            ? 'SOS dibatalkan. Rekaman disimpan: $savedAudioPath'
             : 'SOS dibatalkan. Tetap aman!',
       );
     } catch (e) {

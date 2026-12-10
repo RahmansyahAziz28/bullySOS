@@ -154,15 +154,18 @@ class FirestoreService {
     });
   }
 
-  /// Stream all active SOS sessions
+  /// Stream all active SOS sessions (sorted newest first in Dart to avoid composite index)
   Stream<List<SosSessionModel>> streamActiveSosSessions() {
     return _sosSessions
         .where('isActive', isEqualTo: true)
-        .orderBy('timestamp', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => SosSessionModel.fromMap(doc.data(), doc.id))
-            .toList());
+        .map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => SosSessionModel.fromMap(doc.data(), doc.id))
+          .toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      return list;
+    });
   }
 
   /// Get a single session by ID (one-time fetch)

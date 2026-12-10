@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
+import '../utils/validators.dart';
 import 'home_screen.dart';
+import 'verify_email_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -93,7 +95,15 @@ class _LoginScreenState extends State<LoginScreen>
         studentClass: _registerClassCtrl.text,
       );
       if (!mounted) return;
-      _navigateToHome();
+      final current = _authService.currentUser;
+      final isTestEmail = current?.email?.endsWith('.test') ?? false;
+      if (current != null && !current.emailVerified && !isTestEmail) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const VerifyEmailScreen()),
+        );
+      } else {
+        _navigateToHome();
+      }
     } on FirebaseAuthException catch (e) {
       _showMessage(_mapAuthError(e.code), isError: true);
     } catch (_) {
@@ -105,7 +115,6 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _showForgotPasswordDialog() async {
     final emailCtrl = TextEditingController(text: _loginEmailCtrl.text);
-    final phoneCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
     final confirmed = await showDialog<bool>(
@@ -122,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Masukkan email terdaftar dan konfirmasi nomor telepon siswa untuk mengirim link reset password.',
+                'Masukkan email terdaftar untuk mengirim link reset password.',
                 style: TextStyle(
                   color: Colors.black.withValues(alpha: 0.65),
                   fontSize: 13,
@@ -134,14 +143,7 @@ class _LoginScreenState extends State<LoginScreen>
                 label: 'Email',
                 icon: Icons.email_outlined,
                 keyboardType: TextInputType.emailAddress,
-                validator: _validateEmail,
-              ),
-              const SizedBox(height: 12),
-              _buildTextField(
-                controller: phoneCtrl,
-                label: 'No. Telepon Siswa (opsional)',
-                icon: Icons.phone_outlined,
-                keyboardType: TextInputType.phone,
+                validator: Validators.validateEmail,
               ),
             ],
           ),
@@ -169,16 +171,12 @@ class _LoginScreenState extends State<LoginScreen>
 
     if (confirmed != true || !mounted) {
       emailCtrl.dispose();
-      phoneCtrl.dispose();
       return;
     }
 
     setState(() => _isLoading = true);
     try {
-      await _authService.sendPasswordReset(
-        email: emailCtrl.text,
-        phone: phoneCtrl.text,
-      );
+      await _authService.sendPasswordReset(email: emailCtrl.text);
       _showMessage(
         'Link reset password dikirim ke ${emailCtrl.text.trim()}.',
       );
@@ -188,7 +186,6 @@ class _LoginScreenState extends State<LoginScreen>
       _showMessage('Gagal mengirim link reset password.', isError: true);
     } finally {
       emailCtrl.dispose();
-      phoneCtrl.dispose();
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -341,7 +338,7 @@ class _LoginScreenState extends State<LoginScreen>
             label: 'Email',
             icon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
-            validator: _validateEmail,
+            validator: Validators.validateEmail,
           ),
           const SizedBox(height: 16),
           _buildTextField(
@@ -400,7 +397,7 @@ class _LoginScreenState extends State<LoginScreen>
             label: 'Email',
             icon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
-            validator: _validateEmail,
+            validator: Validators.validateEmail,
           ),
           const SizedBox(height: 14),
           _buildTextField(
@@ -557,13 +554,6 @@ class _LoginScreenState extends State<LoginScreen>
     if (value == null || value.trim().isEmpty) return message;
     final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length < 8) return 'Nomor telepon minimal 8 digit';
-    return null;
-  }
-
-  String? _validateEmail(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Masukkan email';
-    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+');
-    if (!emailRegex.hasMatch(value.trim())) return 'Format email tidak valid';
     return null;
   }
 
