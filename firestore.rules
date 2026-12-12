@@ -13,24 +13,25 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && (
-        (request.auth.uid == userId && request.resource.data.role == 'siswa') ||
-        (currentUserRole() == 'admin' && request.resource.data.role == 'guru') ||
-        (currentUserRole() == 'super_admin' && request.resource.data.role in ['admin', 'guru'])
+        request.auth.uid == userId ||
+        (currentUserRole() in ['super_admin', 'guru'] && request.resource.data.role == 'guru')
       );
-      allow update: if isSignedIn() &&
-        request.resource.data.role == resource.data.role &&
-        (
-          request.auth.uid == userId ||
-          currentUserRole() in ['admin', 'super_admin']
-        );
-      allow delete: if isSignedIn() &&
-        (
-          request.auth.uid == userId ||
-          currentUserRole() in ['admin', 'super_admin']
-        );
+      allow update, delete: if isSignedIn() && (
+        request.auth.uid == userId ||
+        currentUserRole() in ['super_admin', 'guru']
+      );
+    }
+
+    match /schools/{schoolId} {
+      allow read: if true;
+      allow write: if isSignedIn() && currentUserRole() == 'super_admin';
     }
 
     match /sos_sessions/{sessionId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /bully_reports/{reportId} {
       allow read, write: if isSignedIn();
     }
   }

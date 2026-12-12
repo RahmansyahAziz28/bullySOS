@@ -1,15 +1,48 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import '../models/user_model.dart';
+import '../models/bully_report_model.dart';
 import '../models/sos_session_model.dart';
+import '../models/user_model.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _db.collection('users');
+  CollectionReference<Map<String, dynamic>> get _schools =>
+      _db.collection('schools');
+  CollectionReference<Map<String, dynamic>> get _bullyReports =>
+      _db.collection('bully_reports');
   CollectionReference<Map<String, dynamic>> get _sosSessions =>
       _db.collection('sos_sessions');
+
+  // ─── SCHOOL OPERATIONS (Super Admin) ──────────────────────────────────────
+
+  Future<void> addSchool({
+    required String name,
+    String address = '',
+  }) async {
+    await _schools.add({
+      'name': name.trim(),
+      'address': address.trim(),
+      'createdAt': Timestamp.fromDate(DateTime.now()),
+    });
+  }
+
+  Stream<List<Map<String, dynamic>>> streamSchools() {
+    return _schools.snapshots().map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList()
+        ..sort((a, b) {
+          final ta = a['createdAt'] as Timestamp?;
+          final tb = b['createdAt'] as Timestamp?;
+          return (tb?.millisecondsSinceEpoch ?? 0)
+              .compareTo(ta?.millisecondsSinceEpoch ?? 0);
+        });
+      return list;
+    });
+  }
 
   // ─── USER OPERATIONS ───────────────────────────────────────────────────────
 
@@ -67,6 +100,19 @@ class FirestoreService {
     });
   }
 
+  /// Update student's school name (resets teacher verification when changed)
+  Future<void> updateUserSchool(String uid, String schoolName) async {
+    await _users.doc(uid).update({
+      'schoolName': schoolName.trim(),
+      'isVerifiedByTeacher': false,
+    });
+  }
+
+  /// Guru verifies or revokes verification of a student's data
+  Future<void> setStudentVerified(String uid, bool verified) async {
+    await _users.doc(uid).update({'isVerifiedByTeacher': verified});
+  }
+
   /// Find a user by email (returns null if not found)
   Future<UserModel?> findUserByEmail(String email) async {
     try {
@@ -82,6 +128,51 @@ class FirestoreService {
     }
   }
 
+  // ─── BULLY REPORT OPERATIONS ───────────────────────────────────────────────
+
+  Future<void> createBullyReport({
+    required String reporterUid,
+    required String reporterName,
+    String reporterClass = '',
+    String schoolName = '',
+    required String category,
+    required String description,
+  }) async {
+    final docRef = _bullyReports.doc();
+    final report = BullyReportModel(
+      id: docRef.id,
+      reporterUid: reporterUid,
+      reporterName: reporterName,
+      reporterClass: reporterClass,
+      schoolName: schoolName,
+      category: category,
+      description: description.trim(),
+      createdAt: DateTime.now(),
+    );
+    await docRef.set(report.toMap());
+  }
+
+  /// Stream bully reports, optionally filtered by schoolName or reporterUid
+  Stream<List<BullyReportModel>> streamBullyReports({
+    String schoolName = '',
+    String reporterUid = '',
+  }) {
+    return _bullyReports.snapshots().map((snapshot) {
+      var list = snapshot.docs
+          .map((doc) => BullyReportModel.fromMap(doc.data(), doc.id))
+          .toList();
+      if (schoolName.isNotEmpty) {
+        final target = schoolName.toLowerCase();
+        list = list.where((r) => r.schoolName.toLowerCase() == target).toList();
+      }
+      if (reporterUid.isNotEmpty) {
+        list = list.where((r) => r.reporterUid == reporterUid).toList();
+      }
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
   // ─── SOS SESSION OPERATIONS ────────────────────────────────────────────────
 
   /// Create a new SOS session and return its ID
@@ -92,6 +183,7 @@ class FirestoreService {
     String victimParentPhone1 = '',
     String victimParentPhone2 = '',
     String victimClass = '',
+    String schoolName = '',
     required double latitude,
     required double longitude,
   }) async {
@@ -105,6 +197,7 @@ class FirestoreService {
         victimParentPhone1: victimParentPhone1,
         victimParentPhone2: victimParentPhone2,
         victimClass: victimClass,
+        schoolName: schoolName,
         latitude: latitude,
         longitude: longitude,
         timestamp: DateTime.now(),
@@ -160,6 +253,17 @@ class FirestoreService {
         .where('isActive', isEqualTo: true)
         .snapshots()
         .map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => SosSessionModel.fromMap(doc.data(), doc.id))
+          .toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      return list;
+    });
+  }
+
+  /// Stream all SOS sessions (active and completed), sorted newest first
+  Stream<List<SosSessionModel>> streamAllSosSessions() {
+    return _sosSessions.snapshots().map((snapshot) {
       final list = snapshot.docs
           .map((doc) => SosSessionModel.fromMap(doc.data(), doc.id))
           .toList()

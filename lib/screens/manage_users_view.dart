@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
+import '../utils/app_theme.dart';
 import '../utils/validators.dart';
 
 /// Shared management view for:
@@ -104,9 +105,16 @@ class _ManageUsersViewState extends State<ManageUsersView> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: const Color(0xFFF7F7F7),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.1)),
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppTheme.border),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primary.withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Form(
             key: _formKey,
@@ -116,7 +124,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                 Text(
                   'Tambah $_roleLabel',
                   style: const TextStyle(
-                    color: Colors.black,
+                    color: AppTheme.textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
@@ -167,7 +175,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                       _passwordVisible
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
-                      color: Colors.black45,
+                      color: AppTheme.textSecondary,
                       size: 20,
                     ),
                     onPressed: () =>
@@ -197,11 +205,12 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
+                      backgroundColor: AppTheme.primary,
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                   ),
@@ -214,7 +223,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
         Text(
           'Daftar $_roleLabel Terdaftar',
           style: const TextStyle(
-            color: Colors.black,
+            color: AppTheme.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
@@ -227,14 +236,14 @@ class _ManageUsersViewState extends State<ManageUsersView> {
               return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(
-                  child: CircularProgressIndicator(color: Colors.black),
+                  child: CircularProgressIndicator(color: AppTheme.primary),
                 ),
               );
             }
             if (snapshot.hasError) {
               return Text(
                 'Gagal memuat data $_roleLabel.',
-                style: const TextStyle(color: Colors.redAccent),
+                style: const TextStyle(color: AppTheme.sosRed),
               );
             }
             final users = snapshot.data ?? [];
@@ -242,12 +251,13 @@ class _ManageUsersViewState extends State<ManageUsersView> {
               return Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7F7F7),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.border),
                 ),
                 child: Text(
                   'Belum ada akun $_roleLabel.',
-                  style: TextStyle(color: Colors.black.withValues(alpha: 0.6)),
+                  style: const TextStyle(color: AppTheme.textSecondary),
                 ),
               );
             }
@@ -258,20 +268,17 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF7F7F7),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.black.withValues(alpha: 0.08),
-                        ),
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppTheme.border),
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            backgroundColor:
-                                Colors.black.withValues(alpha: 0.08),
-                            child: const Icon(
+                          const CircleAvatar(
+                            backgroundColor: AppTheme.primarySoft,
+                            child: Icon(
                               Icons.person_rounded,
-                              color: Colors.black,
+                              color: AppTheme.primary,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -282,7 +289,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                                 Text(
                                   u.name,
                                   style: const TextStyle(
-                                    color: Colors.black,
+                                    color: AppTheme.textPrimary,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 15,
                                   ),
@@ -291,7 +298,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                                 Text(
                                   u.email,
                                   style: const TextStyle(
-                                    color: Colors.black54,
+                                    color: AppTheme.textSecondary,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -300,8 +307,9 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                                   Text(
                                     u.phone,
                                     style: const TextStyle(
-                                      color: Colors.black87,
+                                      color: AppTheme.primary,
                                       fontSize: 12,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ],
@@ -333,28 +341,12 @@ class _ManageUsersViewState extends State<ManageUsersView> {
       controller: controller,
       keyboardType: keyboardType,
       obscureText: obscureText,
-      style: const TextStyle(color: Colors.black),
+      style: const TextStyle(color: AppTheme.textPrimary),
       validator: validator,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: Colors.black.withValues(alpha: 0.55)),
-        prefixIcon: Icon(icon, color: Colors.black45, size: 20),
+      decoration: AppTheme.inputDecoration(
+        label: label,
+        icon: icon,
         suffixIcon: suffixIcon,
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.15)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.15)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.black, width: 1.5),
-        ),
-        errorStyle: const TextStyle(color: Color(0xFFD32F2F)),
       ),
     );
   }

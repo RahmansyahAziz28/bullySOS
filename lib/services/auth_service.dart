@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../firebase_options.dart';
 import '../models/user_model.dart';
+import '../utils/validators.dart';
 import 'fcm_service.dart';
 import 'firestore_service.dart';
 
@@ -14,15 +15,16 @@ class AuthService {
   User? get currentUser => _auth.currentUser;
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  /// Register a new student (Siswa) account and save profile to Firestore
+  /// Register a new account (Guru for @guru.*.belajar.id, Siswa otherwise)
   Future<UserModel?> register({
     required String name,
     required String email,
     required String password,
-    required String phone,
-    required String parentPhone1,
-    required String parentPhone2,
-    required String studentClass,
+    required String schoolName,
+    String phone = '',
+    String parentPhone1 = '',
+    String parentPhone2 = '',
+    String studentClass = '',
   }) async {
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
@@ -37,15 +39,24 @@ class AuthService {
 
       final fcmToken = await _fcmService.getToken() ?? '';
 
+      final effectiveRole = Validators.isTeacherBelajarEmail(email)
+          ? UserRole.guru
+          : UserRole.siswa;
+
       final userModel = UserModel(
         uid: user.uid,
         name: name.trim(),
         email: email.trim(),
-        role: UserRole.siswa,
+        role: effectiveRole,
+        schoolName: schoolName.trim(),
         phone: phone.trim(),
-        parentPhone1: parentPhone1.trim(),
-        parentPhone2: parentPhone2.trim(),
-        studentClass: studentClass.trim(),
+        parentPhone1:
+            effectiveRole == UserRole.siswa ? parentPhone1.trim() : '',
+        parentPhone2:
+            effectiveRole == UserRole.siswa ? parentPhone2.trim() : '',
+        studentClass:
+            effectiveRole == UserRole.siswa ? studentClass.trim() : '',
+        isVerifiedByTeacher: effectiveRole == UserRole.guru,
         fcmToken: fcmToken,
         createdAt: DateTime.now(),
       );
@@ -69,6 +80,7 @@ class AuthService {
     required String email,
     required String password,
     required String role,
+    String schoolName = '',
     String phone = '',
   }) async {
     FirebaseApp? secondaryApp;
@@ -100,6 +112,7 @@ class AuthService {
         name: name.trim(),
         email: email.trim(),
         role: role,
+        schoolName: schoolName.trim(),
         phone: phone.trim(),
         fcmToken: '',
         createdAt: DateTime.now(),

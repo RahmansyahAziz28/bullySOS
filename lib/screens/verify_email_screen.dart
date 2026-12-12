@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
+import '../utils/app_theme.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 
@@ -81,15 +82,17 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     final email = _authService.currentUser?.email ?? '-';
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppTheme.background,
         elevation: 0,
         actions: [
           TextButton.icon(
             onPressed: _signOut,
-            icon: const Icon(Icons.logout_rounded, color: Colors.black, size: 18),
-            label: const Text('Keluar', style: TextStyle(color: Colors.black)),
+            icon: const Icon(Icons.logout_rounded,
+                color: AppTheme.primary, size: 18),
+            label:
+                const Text('Keluar', style: TextStyle(color: AppTheme.primary)),
           ),
         ],
       ),
@@ -100,15 +103,15 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.06),
+                width: 76,
+                height: 76,
+                decoration: const BoxDecoration(
+                  color: AppTheme.primarySoft,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.mark_email_unread_outlined,
-                  color: Colors.black,
+                  color: AppTheme.primary,
                   size: 36,
                 ),
               ),
@@ -117,7 +120,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 'Verifikasi Email Kamu',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.black,
+                  color: AppTheme.textPrimary,
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                 ),
@@ -126,8 +129,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
               Text(
                 'Link verifikasi telah dikirim ke:\n$email\n\nKlik link di inbox (atau folder spam) sebelum masuk ke aplikasi.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.black.withValues(alpha: 0.65),
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
                   fontSize: 14,
                   height: 1.5,
                 ),
@@ -138,11 +141,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 child: ElevatedButton(
                   onPressed: _isChecking ? null : _checkVerified,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
+                    backgroundColor: AppTheme.primary,
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                   child: _isChecking
@@ -166,11 +170,11 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 child: OutlinedButton(
                   onPressed: _isResending ? null : _resendEmail,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.black,
-                    side: BorderSide(color: Colors.black.withValues(alpha: 0.2)),
+                    foregroundColor: AppTheme.primary,
+                    side: const BorderSide(color: AppTheme.border),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                   child: _isResending
@@ -179,7 +183,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.black,
+                            color: AppTheme.primary,
                           ),
                         )
                       : const Text('Kirim Ulang Email Verifikasi'),

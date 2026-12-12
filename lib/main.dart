@@ -8,6 +8,7 @@ import 'screens/login_screen.dart';
 import 'screens/map_screen.dart';
 import 'services/location_service.dart';
 import 'services/permission_service.dart';
+import 'utils/app_theme.dart';
 import 'utils/notification_handler.dart';
 
 // Global navigator key for notification-driven navigation
@@ -33,7 +34,7 @@ Future<void> main() async {
     },
   );
 
-  // Initialize background location service
+  // Initialize background service
   await LocationService.initializeBackgroundService();
 
   // Handle notification-opened app (terminated state)
@@ -53,27 +54,7 @@ class SafeAlertApp extends StatelessWidget {
       title: 'SafeAlert',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: const ColorScheme.light(
-          primary: Colors.black,
-          onPrimary: Colors.white,
-          secondary: Colors.black87,
-          onSecondary: Colors.white,
-          surface: Color(0xFFF5F5F5),
-          onSurface: Colors.black,
-        ),
-        useMaterial3: true,
-        scaffoldBackgroundColor: Colors.white,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          elevation: 0,
-        ),
-        snackBarTheme: SnackBarThemeData(
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      ),
+      theme: AppTheme.lightTheme,
       home: _AppRoot(initialSessionId: initialSessionId),
     );
   }
@@ -88,36 +69,158 @@ class _AppRoot extends StatefulWidget {
   State<_AppRoot> createState() => _AppRootState();
 }
 
-class _AppRootState extends State<_AppRoot> {
+class _AppRootState extends State<_AppRoot> with WidgetsBindingObserver {
+  bool _checkingPermission = true;
+  bool _notificationAllowed = false;
+  late final Stream<User?> _authStream;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      PermissionService.requestAllOnStartup();
+    _authStream = FirebaseAuth.instance.authStateChanges();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initPermissions());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshNotificationStatus();
+    }
+  }
+
+  Future<void> _initPermissions() async {
+    final granted = await PermissionService.requestAllOnStartup();
+    if (!mounted) return;
+    setState(() {
+      _notificationAllowed = granted;
+      _checkingPermission = false;
     });
+  }
+
+  Future<void> _refreshNotificationStatus() async {
+    final granted = await PermissionService.isNotificationGranted();
+    if (!mounted) return;
+    setState(() {
+      _notificationAllowed = granted;
+      _checkingPermission = false;
+    });
+  }
+
+  Future<void> _requestNotificationMandatory() async {
+    final granted = await PermissionService.ensureNotificationPermission();
+    if (!mounted) return;
+    setState(() => _notificationAllowed = granted);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_checkingPermission) {
+      return const Scaffold(
+        backgroundColor: AppTheme.background,
+        body: Center(
+          child:
+              CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 2),
+        ),
+      );
+    }
+
+    if (!_notificationAllowed) {
+      return Scaffold(
+        backgroundColor: AppTheme.background,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 76,
+                  height: 76,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.primarySoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.notifications_active_outlined,
+                    color: AppTheme.primary,
+                    size: 36,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Izin Notifikasi Wajib Aktif',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Aplikasi SafeAlert mewajibkan izin notifikasi untuk menerima peringatan darurat SOS. Pilih "Selalu Izinkan" / "Izinkan" pada dialog izin.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _requestNotificationMandatory,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Izinkan Notifikasi',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: _authStream,
+      initialData: FirebaseAuth.instance.currentUser,
       builder: (context, snapshot) {
-        // Loading state
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        final user = snapshot.data ?? FirebaseAuth.instance.currentUser;
+
+        if (snapshot.connectionState == ConnectionState.waiting && user == null) {
           return const Scaffold(
-            backgroundColor: Colors.white,
+            backgroundColor: AppTheme.background,
             body: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
                     Icons.shield_rounded,
-                    color: Colors.black,
+                    color: AppTheme.primary,
                     size: 56,
                   ),
                   SizedBox(height: 20),
                   CircularProgressIndicator(
-                    color: Colors.black,
+                    color: AppTheme.primary,
                     strokeWidth: 2,
                   ),
                 ],
@@ -126,20 +229,15 @@ class _AppRootState extends State<_AppRoot> {
           );
         }
 
-        final user = snapshot.data;
-
-        // Not logged in
         if (user == null) {
           return const LoginScreen();
         }
 
-        // Logged in — if we were opened from a notification, go to map
         if (widget.initialSessionId != null &&
             widget.initialSessionId!.isNotEmpty) {
           return MapScreen(sessionId: widget.initialSessionId!);
         }
 
-        // Normal home screen
         return const HomeScreen();
       },
     );

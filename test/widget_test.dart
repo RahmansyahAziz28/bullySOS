@@ -22,4 +22,12 @@ void main() {
     expect(Validators.validateEmail('bukan-email'), isNotNull);
     expect(Validators.validateEmail('a@b.c'), isNotNull);
   });
+
+  test('isTeacherBelajarEmail detects SD, SMP, SMA teacher belajar.id domains', () {
+    expect(Validators.isTeacherBelajarEmail('budi@guru.sd.belajar.id'), isTrue);
+    expect(Validators.isTeacherBelajarEmail('siti@guru.smp.belajar.id'), isTrue);
+    expect(Validators.isTeacherBelajarEmail('andi@guru.sma.belajar.id'), isTrue);
+    expect(Validators.isTeacherBelajarEmail('siswa@sma.belajar.id'), isFalse);
+    expect(Validators.isTeacherBelajarEmail('guru@gmail.com'), isFalse);
+  });
 }
