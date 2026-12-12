@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import '../models/sos_session_model.dart';
 import '../services/firestore_service.dart';
+import '../utils/app_theme.dart';
 import 'map_screen.dart';
 
 class SosListScreen extends StatelessWidget {
@@ -12,18 +13,19 @@ class SosListScreen extends StatelessWidget {
     final firestoreService = FirestoreService();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppTheme.background,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.black),
+          icon: const Icon(Icons.arrow_back_rounded,
+              color: AppTheme.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text(
           'Active SOS Alerts',
           style: TextStyle(
-            color: Colors.black,
+            color: AppTheme.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),
@@ -34,7 +36,7 @@ class SosListScreen extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
-              child: CircularProgressIndicator(color: Colors.black),
+              child: CircularProgressIndicator(color: AppTheme.primary),
             );
           }
 
@@ -47,7 +49,7 @@ class SosListScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   Text(
                     'Failed to load alerts',
-                    style: TextStyle(color: Colors.black.withOpacity(0.7)),
+                    style: const TextStyle(color: AppTheme.textSecondary),
                   ),
                 ],
               ),
@@ -103,16 +105,16 @@ class SosListScreen extends StatelessWidget {
           const Text(
             'No Active Alerts',
             style: TextStyle(
-              color: Colors.black,
+              color: AppTheme.textPrimary,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 8),
-          Text(
+          const Text(
             'Everyone is safe right now.',
             style: TextStyle(
-              color: Colors.black.withOpacity(0.55),
+              color: AppTheme.textSecondary,
               fontSize: 14,
             ),
           ),
@@ -143,11 +145,18 @@ class _SosSessionCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFFF7F7F7),
+          color: AppTheme.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: const Color(0xFFD32F2F).withOpacity(0.3),
+            color: AppTheme.sosRed.withValues(alpha: 0.3),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.primary.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           children: [
@@ -162,7 +171,7 @@ class _SosSessionCard extends StatelessWidget {
                   Text(
                     session.victimName,
                     style: const TextStyle(
-                      color: Colors.black,
+                      color: AppTheme.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
@@ -170,8 +179,8 @@ class _SosSessionCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     'Started $timeFormatted · $timeAgo',
-                    style: TextStyle(
-                      color: Colors.black.withOpacity(0.55),
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
                       fontSize: 12,
                     ),
                   ),

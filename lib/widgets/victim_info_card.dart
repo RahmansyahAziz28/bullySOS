@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/sos_session_model.dart';
+import '../utils/app_theme.dart';
 
 class VictimInfoCard extends StatelessWidget {
   final SosSessionModel session;
@@ -27,22 +28,19 @@ class VictimInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final timeFormatted =
-        DateFormat('HH:mm:ss').format(session.timestamp.toLocal());
+        DateFormat('dd MMM yyyy, HH:mm:ss').format(session.timestamp.toLocal());
 
     return Container(
       margin: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F7),
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.black.withValues(alpha: 0.12),
-          width: 1,
-        ),
+        border: Border.all(color: AppTheme.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
+            color: AppTheme.primary.withValues(alpha: 0.06),
             blurRadius: 16,
-            offset: const Offset(0, 4),
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -80,13 +78,13 @@ class VictimInfoCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.08),
+                      color: AppTheme.primarySoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       'Kelas ${session.victimClass}',
                       style: const TextStyle(
-                        color: Colors.black87,
+                        color: AppTheme.primary,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -98,7 +96,7 @@ class VictimInfoCard extends StatelessWidget {
             Text(
               session.victimName,
               style: const TextStyle(
-                color: Colors.black,
+                color: AppTheme.textPrimary,
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
               ),
@@ -126,11 +124,9 @@ class VictimInfoCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.08),
-                  ),
+                  color: AppTheme.background,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.border),
                 ),
                 child: Column(
                   children: [
@@ -170,11 +166,12 @@ class VictimInfoCard extends StatelessWidget {
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
+                  backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
+                  elevation: 0,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
               ),
@@ -206,24 +203,25 @@ class _PhoneRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
         child: Row(
           children: [
-            const Icon(Icons.phone_outlined, color: Colors.black54, size: 15),
+            const Icon(Icons.phone_outlined, color: AppTheme.primary, size: 15),
             const SizedBox(width: 8),
             Text(
               '$label:',
-              style: const TextStyle(color: Colors.black54, fontSize: 12),
+              style:
+                  const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
             ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 phone,
                 style: const TextStyle(
-                  color: Colors.black,
+                  color: AppTheme.textPrimary,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-            const Icon(Icons.call_outlined, color: Color(0xFF2E7D32), size: 16),
+            const Icon(Icons.call_outlined, color: AppTheme.safeGreen, size: 16),
           ],
         ),
       ),
@@ -242,19 +240,20 @@ class _InfoChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.06),
+        color: AppTheme.primarySoft,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.black54, size: 13),
+          Icon(icon, color: AppTheme.primary, size: 13),
           const SizedBox(width: 5),
           Text(
             label,
             style: const TextStyle(
-              color: Colors.black87,
+              color: AppTheme.primary,
               fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

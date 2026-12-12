@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/sos_session_model.dart';
 import '../services/firestore_service.dart';
+import '../utils/app_theme.dart';
 import '../utils/distance_helper.dart';
 import '../widgets/location_preview.dart';
 import '../widgets/victim_info_card.dart';
@@ -134,10 +135,10 @@ class _MapScreenState extends State<MapScreen> {
     final distanceKm = _getDistanceKm();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: AppTheme.background,
+        foregroundColor: AppTheme.textPrimary,
         elevation: 0,
         centerTitle: true,
         title: Row(
@@ -147,7 +148,7 @@ class _MapScreenState extends State<MapScreen> {
               width: 8,
               height: 8,
               decoration: const BoxDecoration(
-                color: Color(0xFFD32F2F),
+                color: AppTheme.sosRed,
                 shape: BoxShape.circle,
               ),
             ),
@@ -155,7 +156,7 @@ class _MapScreenState extends State<MapScreen> {
             Text(
               session?.victimName ?? 'Loading...',
               style: const TextStyle(
-                color: Colors.black,
+                color: AppTheme.textPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
               ),
@@ -164,15 +165,16 @@ class _MapScreenState extends State<MapScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh my distance',
-            icon: const Icon(Icons.my_location_rounded, color: Colors.black),
+            tooltip: 'Refresh jarak',
+            icon:
+                const Icon(Icons.my_location_rounded, color: AppTheme.primary),
             onPressed: _getResponderLocation,
           ),
         ],
       ),
       body: session == null
           ? const Center(
-              child: CircularProgressIndicator(color: Colors.black),
+              child: CircularProgressIndicator(color: AppTheme.primary),
             )
           : ListView(
               padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -183,8 +185,8 @@ class _MapScreenState extends State<MapScreen> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF7F7F7),
-                      borderRadius: BorderRadius.circular(12),
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                           color: Colors.orange.withValues(alpha: 0.6)),
                     ),
@@ -195,9 +197,9 @@ class _MapScreenState extends State<MapScreen> {
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'This SOS has been cancelled by the sender.',
-                            style:
-                                TextStyle(color: Colors.black87, fontSize: 13),
+                            'Sinyal SOS ini telah dibatalkan oleh pengirim.',
+                            style: TextStyle(
+                                color: AppTheme.textPrimary, fontSize: 13),
                           ),
                         ),
                       ],

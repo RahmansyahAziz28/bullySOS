@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/app_theme.dart';
 
 /// WhatsApp-style static location preview.
 ///
@@ -30,10 +31,10 @@ class LocationPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFF5F5F5),
+      color: AppTheme.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.black.withValues(alpha: 0.1)),
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppTheme.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -82,7 +83,7 @@ class LocationPreview extends StatelessWidget {
               child: Row(
                 children: [
                   const Icon(Icons.location_on_outlined,
-                      color: Colors.black54, size: 20),
+                      color: AppTheme.primary, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -93,7 +94,7 @@ class LocationPreview extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.black,
+                            color: AppTheme.textPrimary,
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -104,13 +105,13 @@ class LocationPreview extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              color: Colors.black54, fontSize: 12),
+                              color: AppTheme.textSecondary, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
                   const Icon(Icons.open_in_new_rounded,
-                      color: Colors.black38, size: 18),
+                      color: AppTheme.primary, size: 18),
                 ],
               ),
             ),

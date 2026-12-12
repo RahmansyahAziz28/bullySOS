@@ -1,7 +1,11 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
+import '../firebase_options.dart';
 
 class LocationService {
   static Timer? _locationTimer;
@@ -91,6 +95,26 @@ class LocationService {
     service.invoke('startTracking', {'sessionId': sessionId});
   }
 
+  /// Start background SOS alert monitor for Guru so alerts still arrive when app is closed
+  static Future<void> startGuruMonitor(
+    String guruUid, {
+    String schoolName = '',
+  }) async {
+    try {
+      final service = FlutterBackgroundService();
+      final isRunning = await service.isRunning();
+      if (!isRunning) {
+        await service.startService();
+      }
+      service.invoke('startGuruMonitor', {
+        'uid': guruUid,
+        'schoolName': schoolName,
+      });
+    } catch (e) {
+      debugPrint('[Location] startGuruMonitor error: $e');
+    }
+  }
+
   /// Stop the background GPS tracking service
   static Future<void> stopBackgroundTracking() async {
     debugPrint('[Location] Stopping background tracking');
@@ -125,6 +149,101 @@ void onBackgroundServiceStart(ServiceInstance service) async {
   service.on('stopTracking').listen((_) {
     debugPrint('[BG Service] Stop tracking requested');
     service.stopSelf();
+  });
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? guruSub;
+
+  service.on('startGuruMonitor').listen((data) async {
+    final guruUid = data?['uid'] as String?;
+    final guruSchool = (data?['schoolName'] as String? ?? '').toLowerCase();
+    if (guruUid == null || guruUid.isEmpty) return;
+
+    if (service is AndroidServiceInstance) {
+      service.setForegroundNotificationInfo(
+        title: 'SafeAlert (Guru)',
+        content: 'Memantau sinyal SOS siswa secara aktif',
+      );
+    }
+
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
+    } catch (e) {
+      debugPrint('[BG Service] Firebase init note: $e');
+    }
+
+    final localNotifications = FlutterLocalNotificationsPlugin();
+    const initSettings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    );
+    await localNotifications.initialize(settings: initSettings);
+
+    await guruSub?.cancel();
+    var initialLoaded = false;
+    final knownIds = <String>{};
+
+    guruSub = FirebaseFirestore.instance
+        .collection('sos_sessions')
+        .where('isActive', isEqualTo: true)
+        .snapshots()
+        .listen(
+      (snapshot) async {
+        final filteredDocs = guruSchool.isEmpty
+            ? snapshot.docs
+            : snapshot.docs.where((d) {
+                final s = (d.data()['schoolName'] as String? ?? '').toLowerCase();
+                return s == guruSchool;
+              }).toList();
+
+        final currentIds = filteredDocs.map((d) => d.id).toSet();
+        if (!initialLoaded) {
+          knownIds.addAll(currentIds);
+          initialLoaded = true;
+          return;
+        }
+
+        for (final doc in filteredDocs) {
+          final map = doc.data();
+          final victimUid = map['victimUid'] as String? ?? '';
+          if (victimUid != guruUid && !knownIds.contains(doc.id)) {
+            final name = (map['victimName'] as String? ?? '').isEmpty
+                ? 'Siswa'
+                : map['victimName'] as String;
+            final kelas = map['victimClass'] as String? ?? '';
+            final label = kelas.isEmpty ? name : '$name ($kelas)';
+
+            await localNotifications.show(
+              id: doc.id.hashCode,
+              title: '🚨 SOS Alert!',
+              body: '$label membutuhkan bantuan! Buka aplikasi untuk melihat lokasi.',
+              notificationDetails: const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'sos_channel',
+                  'SOS Alerts',
+                  channelDescription:
+                      'High-priority channel for SOS emergency alerts',
+                  importance: Importance.max,
+                  priority: Priority.high,
+                  icon: '@mipmap/ic_launcher',
+                  playSound: true,
+                  enableVibration: true,
+                ),
+              ),
+              payload: doc.id,
+            );
+          }
+        }
+
+        knownIds
+          ..clear()
+          ..addAll(currentIds);
+      },
+      onError: (e) => debugPrint('[BG Service] Guru monitor error: $e'),
+    );
   });
 
   service.on('startTracking').listen((data) async {

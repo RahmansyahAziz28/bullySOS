@@ -8,6 +8,7 @@ class SosSessionModel {
   final String victimParentPhone1;
   final String victimParentPhone2;
   final String victimClass;
+  final String schoolName;
   final double latitude;
   final double longitude;
   final DateTime timestamp;
@@ -21,6 +22,7 @@ class SosSessionModel {
     this.victimParentPhone1 = '',
     this.victimParentPhone2 = '',
     this.victimClass = '',
+    this.schoolName = '',
     required this.latitude,
     required this.longitude,
     required this.timestamp,
@@ -36,6 +38,7 @@ class SosSessionModel {
       victimParentPhone1: map['victimParentPhone1'] as String? ?? '',
       victimParentPhone2: map['victimParentPhone2'] as String? ?? '',
       victimClass: map['victimClass'] as String? ?? '',
+      schoolName: map['schoolName'] as String? ?? '',
       latitude: (map['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (map['longitude'] as num?)?.toDouble() ?? 0.0,
       timestamp: map['timestamp'] is Timestamp
@@ -59,6 +62,7 @@ class SosSessionModel {
       'victimParentPhone1': victimParentPhone1,
       'victimParentPhone2': victimParentPhone2,
       'victimClass': victimClass,
+      'schoolName': schoolName,
       'latitude': latitude,
       'longitude': longitude,
       'timestamp': Timestamp.fromDate(timestamp),
@@ -74,6 +78,7 @@ class SosSessionModel {
     String? victimParentPhone1,
     String? victimParentPhone2,
     String? victimClass,
+    String? schoolName,
     double? latitude,
     double? longitude,
     DateTime? timestamp,
@@ -87,6 +92,7 @@ class SosSessionModel {
       victimParentPhone1: victimParentPhone1 ?? this.victimParentPhone1,
       victimParentPhone2: victimParentPhone2 ?? this.victimParentPhone2,
       victimClass: victimClass ?? this.victimClass,
+      schoolName: schoolName ?? this.schoolName,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       timestamp: timestamp ?? this.timestamp,
