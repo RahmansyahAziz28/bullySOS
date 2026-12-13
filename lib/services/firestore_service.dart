@@ -25,22 +25,79 @@ class FirestoreService {
     await _schools.add({
       'name': name.trim(),
       'address': address.trim(),
+      'isActive': true,
       'createdAt': Timestamp.fromDate(DateTime.now()),
     });
   }
 
-  Stream<List<Map<String, dynamic>>> streamSchools() {
+  /// Update school info; if the name changed, sync `schoolName` on linked records.
+  Future<void> updateSchool({
+    required String schoolId,
+    required String oldName,
+    required String newName,
+    required String newAddress,
+  }) async {
+    final trimmedNew = newName.trim();
+    final trimmedOld = oldName.trim();
+
+    await _schools.doc(schoolId).update({
+      'name': trimmedNew,
+      'address': newAddress.trim(),
+    });
+
+    if (trimmedNew.toLowerCase() == trimmedOld.toLowerCase()) return;
+
+    final batch = _db.batch();
+    for (final col in [_users, _sosSessions, _bullyReports]) {
+      final snap = await col.where('schoolName', isEqualTo: trimmedOld).get();
+      for (final doc in snap.docs) {
+        batch.update(doc.reference, {'schoolName': trimmedNew});
+      }
+    }
+    await batch.commit();
+  }
+
+  /// Soft delete or restore a school without wiping historical records.
+  Future<void> setSchoolActive(String schoolId, bool isActive) async {
+    await _schools.doc(schoolId).update({
+      'isActive': isActive,
+      'deletedAt': isActive ? null : Timestamp.fromDate(DateTime.now()),
+    });
+  }
+
+  Stream<List<Map<String, dynamic>>> streamSchools({
+    bool includeInactive = false,
+  }) {
     return _schools.snapshots().map((snapshot) {
-      final list = snapshot.docs
+      var list = snapshot.docs
           .map((doc) => {'id': doc.id, ...doc.data()})
-          .toList()
-        ..sort((a, b) {
-          final ta = a['createdAt'] as Timestamp?;
-          final tb = b['createdAt'] as Timestamp?;
-          return (tb?.millisecondsSinceEpoch ?? 0)
-              .compareTo(ta?.millisecondsSinceEpoch ?? 0);
-        });
+          .toList();
+      if (!includeInactive) {
+        list = list
+            .where((s) => (s['isActive'] as bool? ?? true) == true)
+            .toList();
+      }
+      list.sort((a, b) {
+        final ta = a['createdAt'] as Timestamp?;
+        final tb = b['createdAt'] as Timestamp?;
+        return (tb?.millisecondsSinceEpoch ?? 0)
+            .compareTo(ta?.millisecondsSinceEpoch ?? 0);
+      });
       return list;
+    });
+  }
+
+  /// Stream whether [schoolName] exists and is active in `schools`.
+  Stream<bool> streamIsSchoolActive(String schoolName) {
+    final target = schoolName.trim().toLowerCase();
+    if (target.isEmpty) return Stream.value(false);
+    return _schools.snapshots().map((snapshot) {
+      return snapshot.docs.any((doc) {
+        final data = doc.data();
+        final name = (data['name'] as String? ?? '').trim().toLowerCase();
+        final active = data['isActive'] as bool? ?? true;
+        return name == target && active;
+      });
     });
   }
 

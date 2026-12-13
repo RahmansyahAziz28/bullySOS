@@ -56,6 +56,176 @@ class _SuperAdminViewState extends State<SuperAdminView> {
     }
   }
 
+  Future<void> _showEditDialog(
+    String schoolId,
+    String currentName,
+    String currentAddress,
+  ) async {
+    final nameCtrl = TextEditingController(text: currentName);
+    final addrCtrl = TextEditingController(text: currentAddress);
+    final editKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Edit Sekolah',
+          style: TextStyle(
+            color: AppTheme.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Form(
+          key: editKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Masukkan nama sekolah'
+                    : null,
+                decoration: AppTheme.inputDecoration(
+                  label: 'Nama Sekolah',
+                  icon: Icons.school_outlined,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: addrCtrl,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: AppTheme.inputDecoration(
+                  label: 'Alamat Sekolah (opsional)',
+                  icon: Icons.location_on_outlined,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal',
+                style: TextStyle(color: AppTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (editKey.currentState?.validate() ?? false) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved == true && mounted) {
+      try {
+        await _firestoreService.updateSchool(
+          schoolId: schoolId,
+          oldName: currentName,
+          newName: nameCtrl.text,
+          newAddress: addrCtrl.text,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Data sekolah diperbarui.'),
+            backgroundColor: AppTheme.safeGreen,
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal memperbarui sekolah: $e'),
+            backgroundColor: AppTheme.sosRed,
+          ),
+        );
+      }
+    }
+    nameCtrl.dispose();
+    addrCtrl.dispose();
+  }
+
+  Future<void> _confirmToggleActive(
+    String schoolId,
+    String schoolName,
+    bool currentlyActive,
+  ) async {
+    final actionLabel = currentlyActive ? 'Nonaktifkan' : 'Aktifkan Kembali';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          '$actionLabel Sekolah?',
+          style: const TextStyle(
+            color: AppTheme.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          currentlyActive
+              ? 'Sekolah "$schoolName" akan dinonaktifkan (soft delete).\n\nSiswa dan guru di sekolah ini tidak bisa mengirim atau menerima bantuan SOS, sedangkan data riwayat tetap aman dan tidak tercampur.'
+              : 'Sekolah "$schoolName" akan diaktifkan kembali sehingga siswa dan guru dapat menggunakan fitur SOS seperti semula.',
+          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal',
+                style: TextStyle(color: AppTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  currentlyActive ? AppTheme.sosRed : AppTheme.safeGreen,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await _firestoreService.setSchoolActive(schoolId, !currentlyActive);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            currentlyActive
+                ? 'Sekolah "$schoolName" dinonaktifkan.'
+                : 'Sekolah "$schoolName" diaktifkan kembali.',
+          ),
+          backgroundColor: AppTheme.safeGreen,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengubah status sekolah: $e'),
+          backgroundColor: AppTheme.sosRed,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -154,7 +324,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
         ),
         const SizedBox(height: 12),
         StreamBuilder<List<Map<String, dynamic>>>(
-          stream: _firestoreService.streamSchools(),
+          stream: _firestoreService.streamSchools(includeInactive: true),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Padding(
@@ -187,23 +357,31 @@ class _SuperAdminViewState extends State<SuperAdminView> {
             }
             return Column(
               children: schools.map((s) {
+                final id = s['id'] as String? ?? '';
                 final name = s['name'] as String? ?? '';
                 final address = s['address'] as String? ?? '';
+                final isActive = s['isActive'] as bool? ?? true;
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppTheme.surface,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.border),
+                    border: Border.all(
+                      color: isActive
+                          ? AppTheme.border
+                          : AppTheme.sosRed.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const CircleAvatar(
-                        backgroundColor: AppTheme.primarySoft,
+                      CircleAvatar(
+                        backgroundColor: isActive
+                            ? AppTheme.primarySoft
+                            : AppTheme.sosRed.withValues(alpha: 0.1),
                         child: Icon(
                           Icons.school_rounded,
-                          color: AppTheme.primary,
+                          color: isActive ? AppTheme.primary : AppTheme.sosRed,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -211,13 +389,45 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              name,
-                              style: const TextStyle(
-                                color: AppTheme.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: isActive
+                                          ? AppTheme.textPrimary
+                                          : AppTheme.textSecondary,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? AppTheme.safeGreen
+                                            .withValues(alpha: 0.12)
+                                        : AppTheme.sosRed
+                                            .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    isActive ? 'Aktif' : 'Nonaktif',
+                                    style: TextStyle(
+                                      color: isActive
+                                          ? AppTheme.safeGreen
+                                          : AppTheme.sosRed,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             if (address.isNotEmpty) ...[
                               const SizedBox(height: 2),
@@ -231,6 +441,27 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                             ],
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit Sekolah',
+                        icon: const Icon(Icons.edit_outlined,
+                            color: AppTheme.primary, size: 20),
+                        onPressed: () => _showEditDialog(id, name, address),
+                      ),
+                      IconButton(
+                        tooltip: isActive
+                            ? 'Nonaktifkan Sekolah'
+                            : 'Aktifkan Kembali',
+                        icon: Icon(
+                          isActive
+                              ? Icons.delete_outline_rounded
+                              : Icons.restore_rounded,
+                          color:
+                              isActive ? AppTheme.sosRed : AppTheme.safeGreen,
+                          size: 20,
+                        ),
+                        onPressed: () =>
+                            _confirmToggleActive(id, name, isActive),
                       ),
                     ],
                   ),
