@@ -156,7 +156,7 @@ void onBackgroundServiceStart(ServiceInstance service) async {
   service.on('startGuruMonitor').listen((data) async {
     final guruUid = data?['uid'] as String?;
     final guruSchool = (data?['schoolName'] as String? ?? '').toLowerCase();
-    if (guruUid == null || guruUid.isEmpty) return;
+    if (guruUid == null || guruUid.isEmpty || guruSchool.isEmpty) return;
 
     if (service is AndroidServiceInstance) {
       service.setForegroundNotificationInfo(

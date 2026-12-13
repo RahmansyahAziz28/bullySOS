@@ -69,6 +69,15 @@ class _BullyReportViewState extends State<BullyReportView> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isGuru && widget.user.schoolName.isEmpty) {
+      return const Center(
+        child: Text(
+          'Akun guru belum terhubung ke sekolah.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
+      );
+    }
+
     final stream = _isGuru
         ? _firestoreService.streamBullyReports(
             schoolName: widget.user.schoolName,

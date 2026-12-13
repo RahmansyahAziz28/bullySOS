@@ -33,13 +33,20 @@ class StudentVerificationView extends StatelessWidget {
           );
         }
 
+        if (guruSchoolName.isEmpty) {
+          return const Center(
+            child: Text(
+              'Akun guru belum terhubung ke sekolah.',
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+          );
+        }
+
         final allStudents = snapshot.data ?? [];
-        final students = guruSchoolName.isEmpty
-            ? allStudents
-            : allStudents
-                .where((s) =>
-                    s.schoolName.toLowerCase() == guruSchoolName.toLowerCase())
-                .toList();
+        final students = allStudents
+            .where((s) =>
+                s.schoolName.toLowerCase() == guruSchoolName.toLowerCase())
+            .toList();
 
         if (students.isEmpty) {
           return const Center(

@@ -116,7 +116,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Guru listens to Firestore for incoming SOS sessions in the same school
   void _listenForIncomingSos({String guruSchoolName = ''}) {
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
-    if (currentUid == null || _sosAlertSub != null) return;
+    if (currentUid == null || guruSchoolName.isEmpty || _sosAlertSub != null) {
+      return;
+    }
 
     _sosAlertSub = _firestoreService.streamActiveSosSessions().listen(
       (sessions) {
@@ -402,103 +404,177 @@ class _HomeScreenState extends State<HomeScreen> {
       case UserRole.superAdmin:
         return const SuperAdminView();
       case UserRole.guru:
-        return DefaultTabController(
-          length: 3,
-          child: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: TabBar(
-                  dividerColor: Colors.transparent,
-                  indicator: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicatorPadding: const EdgeInsets.all(4),
-                  labelColor: Colors.white,
-                  unselectedLabelColor: AppTheme.primary,
-                  labelStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                  tabs: const [
-                    Tab(text: 'Sinyal SOS'),
-                    Tab(text: 'Lapor Bully'),
-                    Tab(text: 'Verifikasi'),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _buildGuruBody(),
-                    if (_currentUser != null)
-                      BullyReportView(user: _currentUser!)
-                    else
-                      const SizedBox.shrink(),
-                    StudentVerificationView(
-                      guruSchoolName: _currentUser?.schoolName ?? '',
+        return StreamBuilder<bool>(
+          stream: _firestoreService
+              .streamIsSchoolActive(_currentUser?.schoolName ?? ''),
+          initialData: true,
+          builder: (context, schoolSnap) {
+            final schoolActive = schoolSnap.data ?? false;
+            if (!schoolActive) {
+              return _buildInactiveSchoolNotice(isGuru: true);
+            }
+            return DefaultTabController(
+              length: 3,
+              child: Column(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primarySoft,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.border),
                     ),
-                  ],
-                ),
+                    child: TabBar(
+                      dividerColor: Colors.transparent,
+                      indicator: BoxDecoration(
+                        color: AppTheme.primary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicatorPadding: const EdgeInsets.all(4),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: AppTheme.primary,
+                      labelStyle: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      tabs: const [
+                        Tab(text: 'Sinyal SOS'),
+                        Tab(text: 'Lapor Bully'),
+                        Tab(text: 'Verifikasi'),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        _buildGuruBody(),
+                        if (_currentUser != null)
+                          BullyReportView(user: _currentUser!)
+                        else
+                          const SizedBox.shrink(),
+                        StudentVerificationView(
+                          guruSchoolName: _currentUser?.schoolName ?? '',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       case UserRole.siswa:
       default:
-        return DefaultTabController(
-          length: 2,
-          child: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: TabBar(
-                  dividerColor: Colors.transparent,
-                  indicator: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(10),
+        return StreamBuilder<bool>(
+          stream: _firestoreService
+              .streamIsSchoolActive(_currentUser?.schoolName ?? ''),
+          initialData: true,
+          builder: (context, schoolSnap) {
+            final schoolActive = schoolSnap.data ?? false;
+            return DefaultTabController(
+              length: 3,
+              child: Column(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primarySoft,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: TabBar(
+                      dividerColor: Colors.transparent,
+                      indicator: BoxDecoration(
+                        color: AppTheme.primary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicatorPadding: const EdgeInsets.all(4),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: AppTheme.primary,
+                      labelStyle: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      tabs: const [
+                        Tab(text: 'Tombol SOS'),
+                        Tab(text: 'Lapor Bully'),
+                        Tab(text: 'Akun'),
+                      ],
+                    ),
                   ),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicatorPadding: const EdgeInsets.all(4),
-                  labelColor: Colors.white,
-                  unselectedLabelColor: AppTheme.primary,
-                  labelStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        schoolActive
+                            ? _buildSiswaBody()
+                            : _buildInactiveSchoolNotice(isGuru: false),
+                        if (!schoolActive)
+                          _buildInactiveSchoolNotice(isGuru: false)
+                        else if (_currentUser != null)
+                          BullyReportView(user: _currentUser!)
+                        else
+                          const SizedBox.shrink(),
+                        _buildSiswaAkunTab(),
+                      ],
+                    ),
                   ),
-                  tabs: const [
-                    Tab(text: 'Tombol SOS'),
-                    Tab(text: 'Lapor Bully'),
-                  ],
-                ),
+                ],
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _buildSiswaBody(),
-                    if (_currentUser != null)
-                      BullyReportView(user: _currentUser!)
-                    else
-                      const SizedBox.shrink(),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
     }
+  }
+
+  Widget _buildInactiveSchoolNotice({required bool isGuru}) {
+    final school = _currentUser?.schoolName ?? '';
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppTheme.sosRed.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.domain_disabled_rounded,
+                color: AppTheme.sosRed,
+                size: 36,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Sekolah Tidak Tersedia',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              isGuru
+                  ? 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan oleh Super Admin. Tidak dapat menerima sinyal SOS atau memverifikasi siswa.'
+                  : 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan. Buka tab Akun untuk mengganti sekolah agar dapat mengirim SOS atau laporan.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildSiswaBody() {
@@ -550,6 +626,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildGuruBody() {
+    final guruSchool = _currentUser?.schoolName ?? '';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -564,11 +642,13 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Text(
-            'Pantau sinyal SOS siswa secara real-time',
-            style: TextStyle(
+            guruSchool.isEmpty
+                ? 'Sekolah belum diatur'
+                : 'Sekolah: $guruSchool · Pantau sinyal SOS siswa',
+            style: const TextStyle(
               color: AppTheme.textSecondary,
               fontSize: 13,
             ),
@@ -593,9 +673,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               }
               final allSessions = snapshot.data ?? [];
-              final guruSchool = _currentUser?.schoolName ?? '';
               final sessions = guruSchool.isEmpty
-                  ? allSessions
+                  ? <SosSessionModel>[]
                   : allSessions
                       .where((s) =>
                           s.schoolName.toLowerCase() ==
@@ -869,10 +948,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-            InkWell(
-              onTap: _showChangeSchoolDialog,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
+            if (school.isNotEmpty)
+              Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
@@ -887,20 +964,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         size: 13, color: AppTheme.primary),
                     const SizedBox(width: 5),
                     Text(
-                      school.isEmpty ? 'Pilih Sekolah' : school,
+                      school,
                       style: const TextStyle(
                         color: AppTheme.textPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.edit_outlined,
-                        size: 12, color: AppTheme.primary),
                   ],
                 ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -925,6 +998,179 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSiswaAkunTab() {
+    final user = _currentUser;
+    if (user == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppTheme.primary),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppTheme.border),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primary.withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 24,
+                    backgroundColor: AppTheme.primarySoft,
+                    child: Icon(Icons.person_rounded,
+                        color: AppTheme.primary, size: 28),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.name,
+                          style: const TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          user.email,
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Divider(color: AppTheme.border, height: 1),
+              const SizedBox(height: 14),
+              _accountRow('Kelas', user.studentClass),
+              _accountRow('No. Siswa', user.phone),
+              _accountRow('No. Wali 1', user.parentPhone1),
+              _accountRow('No. Wali 2', user.parentPhone2),
+              _accountRow(
+                'Status Data',
+                user.isVerifiedByTeacher
+                    ? 'Terverifikasi oleh Guru'
+                    : 'Menunggu Verifikasi Guru',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppTheme.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Sekolah',
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(Icons.apartment_rounded,
+                      color: AppTheme.primary, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      user.schoolName.isEmpty
+                          ? 'Belum memilih sekolah'
+                          : user.schoolName,
+                      style: const TextStyle(
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _showChangeSchoolDialog,
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                  label: const Text(
+                    'Ganti Sekolah',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _accountRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 96,
+            child: Text(
+              '$label:',
+              style:
+                  const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? '-' : value,
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
