@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
+import '../utils/validators.dart';
 
 /// Super Admin view: only adds & lists schools.
 class SuperAdminView extends StatefulWidget {
@@ -47,7 +48,9 @@ class _SuperAdminViewState extends State<SuperAdminView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal menambahkan sekolah: $e'),
+          content: Text(
+            e is StateError ? e.message : 'Gagal menambahkan sekolah: $e',
+          ),
           backgroundColor: const Color(0xFFD32F2F),
         ),
       );
@@ -79,15 +82,18 @@ class _SuperAdminViewState extends State<SuperAdminView> {
         ),
         content: Form(
           key: editKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
                 controller: nameCtrl,
                 style: const TextStyle(color: AppTheme.textPrimary),
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? 'Masukkan nama sekolah'
-                    : null,
+                validator: (v) => Validators.validateRequired(
+                  v,
+                  'Masukkan nama sekolah',
+                  minLength: 3,
+                ),
                 decoration: AppTheme.inputDecoration(
                   label: 'Nama Sekolah',
                   icon: Icons.school_outlined,
@@ -147,7 +153,9 @@ class _SuperAdminViewState extends State<SuperAdminView> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal memperbarui sekolah: $e'),
+            content: Text(
+              e is StateError ? e.message : 'Gagal memperbarui sekolah: $e',
+            ),
             backgroundColor: AppTheme.sosRed,
           ),
         );
@@ -247,6 +255,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
           ),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -262,9 +271,11 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                 TextFormField(
                   controller: _nameCtrl,
                   style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Masukkan nama sekolah'
-                      : null,
+                  validator: (v) => Validators.validateRequired(
+                    v,
+                    'Masukkan nama sekolah',
+                    minLength: 3,
+                  ),
                   decoration: AppTheme.inputDecoration(
                     label: 'Nama Sekolah',
                     icon: Icons.school_outlined,

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/bully_report_model.dart';
 import '../models/sos_session_model.dart';
 import '../models/user_model.dart';
+import '../models/verification_log_model.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -13,17 +14,33 @@ class FirestoreService {
       _db.collection('schools');
   CollectionReference<Map<String, dynamic>> get _bullyReports =>
       _db.collection('bully_reports');
+  CollectionReference<Map<String, dynamic>> get _verificationLogs =>
+      _db.collection('verification_logs');
   CollectionReference<Map<String, dynamic>> get _sosSessions =>
       _db.collection('sos_sessions');
 
   // ─── SCHOOL OPERATIONS (Super Admin) ──────────────────────────────────────
 
+  Future<bool> _schoolNameExists(String name, {String? excludeId}) async {
+    final target = name.trim().toLowerCase();
+    final snap = await _schools.get();
+    return snap.docs.any((doc) {
+      if (excludeId != null && doc.id == excludeId) return false;
+      final existing = (doc.data()['name'] as String? ?? '').trim().toLowerCase();
+      return existing == target;
+    });
+  }
+
   Future<void> addSchool({
     required String name,
     String address = '',
   }) async {
+    final trimmed = name.trim();
+    if (await _schoolNameExists(trimmed)) {
+      throw StateError('Sekolah "$trimmed" sudah terdaftar.');
+    }
     await _schools.add({
-      'name': name.trim(),
+      'name': trimmed,
       'address': address.trim(),
       'isActive': true,
       'createdAt': Timestamp.fromDate(DateTime.now()),
@@ -39,6 +56,10 @@ class FirestoreService {
   }) async {
     final trimmedNew = newName.trim();
     final trimmedOld = oldName.trim();
+
+    if (await _schoolNameExists(trimmedNew, excludeId: schoolId)) {
+      throw StateError('Sekolah "$trimmedNew" sudah terdaftar.');
+    }
 
     await _schools.doc(schoolId).update({
       'name': trimmedNew,
@@ -157,17 +178,67 @@ class FirestoreService {
     });
   }
 
-  /// Update student's school name (resets teacher verification when changed)
-  Future<void> updateUserSchool(String uid, String schoolName) async {
+  /// Update user's school name (resets teacher verification only for students)
+  Future<void> updateUserSchool(
+    String uid,
+    String schoolName, {
+    bool isGuru = false,
+  }) async {
     await _users.doc(uid).update({
       'schoolName': schoolName.trim(),
-      'isVerifiedByTeacher': false,
+      if (!isGuru) ...{
+        'isVerifiedByTeacher': false,
+        'verificationStatus': VerificationAction.pending,
+        'verifiedByName': '',
+        'verifiedByUid': '',
+      },
     });
   }
 
-  /// Guru verifies or revokes verification of a student's data
-  Future<void> setStudentVerified(String uid, bool verified) async {
-    await _users.doc(uid).update({'isVerifiedByTeacher': verified});
+  /// Guru verifies or rejects a student's data and records an audit log
+  Future<void> setStudentVerification({
+    required UserModel student,
+    required UserModel guru,
+    required String action,
+    String note = '',
+  }) async {
+    final now = DateTime.now();
+    await _users.doc(student.uid).update({
+      'isVerifiedByTeacher': action == VerificationAction.verified,
+      'verificationStatus': action,
+      'verifiedByName': guru.name,
+      'verifiedByUid': guru.uid,
+      'verifiedAt': Timestamp.fromDate(now),
+    });
+
+    final logRef = _verificationLogs.doc();
+    final log = VerificationLogModel(
+      id: logRef.id,
+      studentUid: student.uid,
+      studentName: student.name,
+      studentClass: student.studentClass,
+      schoolName: student.schoolName,
+      action: action,
+      guruUid: guru.uid,
+      guruName: guru.name,
+      note: note.trim(),
+      createdAt: now,
+    );
+    await logRef.set(log.toMap());
+  }
+
+  /// Stream verification & rejection history for [schoolName], newest first
+  Stream<List<VerificationLogModel>> streamVerificationLogs(String schoolName) {
+    final target = schoolName.trim().toLowerCase();
+    if (target.isEmpty) return Stream.value(const []);
+    return _verificationLogs.snapshots().map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => VerificationLogModel.fromMap(doc.data(), doc.id))
+          .where((l) => l.schoolName.trim().toLowerCase() == target)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
   }
 
   /// Find a user by email (returns null if not found)

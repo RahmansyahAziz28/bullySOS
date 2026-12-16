@@ -7,6 +7,7 @@ import '../models/sos_session_model.dart';
 import '../models/user_model.dart';
 import '../services/audio_recorder_service.dart';
 import '../services/auth_service.dart';
+import '../services/email_otp_service.dart';
 import '../services/fcm_service.dart';
 import '../services/firestore_service.dart';
 import '../services/location_service.dart';
@@ -410,11 +411,8 @@ class _HomeScreenState extends State<HomeScreen> {
           initialData: true,
           builder: (context, schoolSnap) {
             final schoolActive = schoolSnap.data ?? false;
-            if (!schoolActive) {
-              return _buildInactiveSchoolNotice(isGuru: true);
-            }
             return DefaultTabController(
-              length: 3,
+              length: 4,
               child: Column(
                 children: [
                   Container(
@@ -425,6 +423,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       border: Border.all(color: AppTheme.border),
                     ),
                     child: TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.center,
                       dividerColor: Colors.transparent,
                       indicator: BoxDecoration(
                         color: AppTheme.primary,
@@ -442,20 +442,26 @@ class _HomeScreenState extends State<HomeScreen> {
                         Tab(text: 'Sinyal SOS'),
                         Tab(text: 'Lapor Bully'),
                         Tab(text: 'Verifikasi'),
+                        Tab(text: 'Akun'),
                       ],
                     ),
                   ),
                   Expanded(
                     child: TabBarView(
                       children: [
-                        _buildGuruBody(),
-                        if (_currentUser != null)
+                        schoolActive
+                            ? _buildGuruBody()
+                            : _buildInactiveSchoolNotice(isGuru: true),
+                        if (!schoolActive)
+                          _buildInactiveSchoolNotice(isGuru: true)
+                        else if (_currentUser != null)
                           BullyReportView(user: _currentUser!)
                         else
                           const SizedBox.shrink(),
-                        StudentVerificationView(
-                          guruSchoolName: _currentUser?.schoolName ?? '',
-                        ),
+                        schoolActive && _currentUser != null
+                            ? StudentVerificationView(guru: _currentUser!)
+                            : _buildInactiveSchoolNotice(isGuru: true),
+                        _buildAkunTab(isGuru: true),
                       ],
                     ),
                   ),
@@ -516,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           BullyReportView(user: _currentUser!)
                         else
                           const SizedBox.shrink(),
-                        _buildSiswaAkunTab(),
+                        _buildAkunTab(isGuru: false),
                       ],
                     ),
                   ),
@@ -562,7 +568,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 10),
             Text(
               isGuru
-                  ? 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan oleh Super Admin. Tidak dapat menerima sinyal SOS atau memverifikasi siswa.'
+                  ? 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan oleh Super Admin. Buka tab Akun untuk pindah sekolah agar dapat menerima sinyal SOS atau memverifikasi siswa.'
                   : 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan. Buka tab Akun untuk mengganti sekolah agar dapat mengirim SOS atau laporan.',
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -822,6 +828,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = _currentUser;
     if (user == null) return;
     String? chosen = user.schoolName.isEmpty ? null : user.schoolName;
+    String? dialogError;
 
     final saved = await showDialog<String>(
       context: context,
@@ -854,7 +861,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? 'Belum ada daftar sekolah'
                       : 'Pilih Sekolah Baru',
                   icon: Icons.apartment_rounded,
-                ),
+                ).copyWith(errorText: dialogError),
                 items: schools
                     .map(
                       (name) => DropdownMenuItem(
@@ -865,7 +872,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     .toList(),
                 onChanged: schools.isEmpty
                     ? null
-                    : (val) => setDialogState(() => chosen = val),
+                    : (val) => setDialogState(() {
+                          chosen = val;
+                          dialogError = null;
+                        }),
               );
             },
           ),
@@ -877,9 +887,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                if (chosen != null && chosen!.isNotEmpty) {
-                  Navigator.of(ctx).pop(chosen);
+                if (chosen == null || chosen!.isEmpty) {
+                  setDialogState(
+                    () => dialogError = 'Pilih sekolah terlebih dahulu.',
+                  );
+                  return;
                 }
+                if (chosen == user.schoolName) {
+                  setDialogState(
+                    () => dialogError = 'Pilih sekolah yang berbeda.',
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop(chosen);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primary,
@@ -894,19 +914,198 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     if (saved == null || saved == user.schoolName) return;
+    final isGuru = user.role == UserRole.guru;
+
+    if (isGuru) {
+      final verified = await _verifyGuruSchoolChangeOtp(user, saved);
+      if (!verified || !mounted) return;
+    }
+
     try {
-      await _firestoreService.updateUserSchool(user.uid, saved);
+      await _firestoreService.updateUserSchool(
+        user.uid,
+        saved,
+        isGuru: isGuru,
+      );
       if (!mounted) return;
       setState(() {
         _currentUser = user.copyWith(
           schoolName: saved,
-          isVerifiedByTeacher: false,
+          isVerifiedByTeacher: isGuru ? true : false,
+          verificationStatus: isGuru ? 'verified' : 'pending',
+          verifiedByName: isGuru ? user.verifiedByName : '',
+          verifiedByUid: isGuru ? user.verifiedByUid : '',
         );
       });
+      if (isGuru) {
+        await _sosAlertSub?.cancel();
+        _sosAlertSub = null;
+        _initialSessionsLoaded = false;
+        _knownSessionIds.clear();
+        _listenForIncomingSos(guruSchoolName: saved);
+        await LocationService.startGuruMonitor(user.uid, schoolName: saved);
+      }
       _showSnackbar('Sekolah diubah ke $saved');
     } catch (_) {
       _showSnackbar('Gagal mengubah nama sekolah.', isError: true);
     }
+  }
+
+  Future<bool> _verifyGuruSchoolChangeOtp(
+    UserModel user,
+    String newSchoolName,
+  ) async {
+    String currentOtp = EmailOtpService.generateOtp();
+    DateTime expiresAt = DateTime.now().add(const Duration(minutes: 5));
+
+    try {
+      await EmailOtpService.sendSchoolChangeOtp(
+        toEmail: user.email,
+        guruName: user.name,
+        newSchoolName: newSchoolName,
+        otp: currentOtp,
+      );
+    } on EmailOtpNotConfiguredException {
+      _showSnackbar(
+        'Key EmailJS belum diisi di email_otp_service.dart.',
+        isError: true,
+      );
+      return false;
+    } catch (e) {
+      _showSnackbar('Gagal mengirim OTP ke ${user.email}: $e', isError: true);
+      return false;
+    }
+
+    if (!mounted) return false;
+    final otpCtrl = TextEditingController();
+    String? errorText;
+    bool resending = false;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Verifikasi Email Guru',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Kode OTP 6 digit telah dikirim ke ${user.email} untuk konfirmasi pindah ke "$newSchoolName".',
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: otpCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  letterSpacing: 4,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: AppTheme.inputDecoration(
+                  label: 'Kode OTP (6 digit)',
+                  icon: Icons.pin_outlined,
+                ).copyWith(errorText: errorText, counterText: ''),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: resending
+                      ? null
+                      : () async {
+                          setDialogState(() => resending = true);
+                          try {
+                            currentOtp = EmailOtpService.generateOtp();
+                            expiresAt = DateTime.now()
+                                .add(const Duration(minutes: 5));
+                            await EmailOtpService.sendSchoolChangeOtp(
+                              toEmail: user.email,
+                              guruName: user.name,
+                              newSchoolName: newSchoolName,
+                              otp: currentOtp,
+                            );
+                            setDialogState(() => errorText = null);
+                            _showSnackbar('Kode OTP baru dikirim ke ${user.email}.');
+                          } catch (_) {
+                            setDialogState(() {
+                              errorText = 'Gagal mengirim ulang OTP.';
+                            });
+                          } finally {
+                            setDialogState(() => resending = false);
+                          }
+                        },
+                  child: Text(
+                    resending ? 'Mengirim...' : 'Kirim Ulang OTP',
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text(
+                'Batal',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final input = otpCtrl.text.trim();
+                if (DateTime.now().isAfter(expiresAt)) {
+                  setDialogState(() {
+                    errorText = 'OTP kadaluarsa. Klik Kirim Ulang OTP.';
+                  });
+                  return;
+                }
+                if (!RegExp(r'^\d{6}$').hasMatch(input)) {
+                  setDialogState(() {
+                    errorText = 'Masukkan 6 digit angka OTP.';
+                  });
+                  return;
+                }
+                if (input != currentOtp) {
+                  setDialogState(() => errorText = 'Kode OTP tidak sesuai.');
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+              child: const Text('Verifikasi'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    otpCtrl.dispose();
+    return confirmed == true;
   }
 
   Widget _buildGreeting() {
@@ -914,6 +1113,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final kelas = _currentUser?.studentClass ?? '';
     final school = _currentUser?.schoolName ?? '';
     final verified = _currentUser?.isVerifiedByTeacher ?? false;
+    final vStatus = _currentUser?.verificationStatus ?? 'pending';
+    final vBy = _currentUser?.verifiedByName ?? '';
+    final statusLabel = vStatus == 'rejected'
+        ? (vBy.isEmpty ? 'Data ditolak oleh Guru' : 'Ditolak oleh $vBy')
+        : (verified
+            ? (vBy.isEmpty
+                ? 'Data terverifikasi oleh Guru'
+                : 'Terverifikasi oleh $vBy')
+            : 'Menunggu verifikasi data oleh Guru');
+    final statusColor = vStatus == 'rejected'
+        ? AppTheme.sosRed
+        : (verified ? AppTheme.safeGreen : Colors.orange.shade800);
 
     return Column(
       children: [
@@ -978,11 +1189,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          verified
-              ? 'Data terverifikasi oleh Guru'
-              : 'Menunggu verifikasi data oleh Guru',
+          statusLabel,
           style: TextStyle(
-            color: verified ? AppTheme.safeGreen : Colors.orange.shade800,
+            color: statusColor,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -1001,7 +1210,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSiswaAkunTab() {
+  Widget _buildAkunTab({required bool isGuru}) {
     final user = _currentUser;
     if (user == null) {
       return const Center(
@@ -1066,16 +1275,27 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 16),
               const Divider(color: AppTheme.border, height: 1),
               const SizedBox(height: 14),
-              _accountRow('Kelas', user.studentClass),
-              _accountRow('No. Siswa', user.phone),
-              _accountRow('No. Wali 1', user.parentPhone1),
-              _accountRow('No. Wali 2', user.parentPhone2),
-              _accountRow(
-                'Status Data',
-                user.isVerifiedByTeacher
-                    ? 'Terverifikasi oleh Guru'
-                    : 'Menunggu Verifikasi Guru',
-              ),
+              if (isGuru) ...[
+                _accountRow('Peran', UserRole.label(user.role)),
+                _accountRow('No. Telepon', user.phone),
+              ] else ...[
+                _accountRow('Kelas', user.studentClass),
+                _accountRow('No. Siswa', user.phone),
+                _accountRow('No. Wali 1', user.parentPhone1),
+                _accountRow('No. Wali 2', user.parentPhone2),
+                _accountRow(
+                  'Status Data',
+                  user.verificationStatus == 'rejected'
+                      ? (user.verifiedByName.isEmpty
+                          ? 'Ditolak oleh Guru'
+                          : 'Ditolak oleh ${user.verifiedByName}')
+                      : (user.isVerifiedByTeacher
+                          ? (user.verifiedByName.isEmpty
+                              ? 'Terverifikasi oleh Guru'
+                              : 'Terverifikasi oleh ${user.verifiedByName}')
+                          : 'Menunggu Verifikasi Guru'),
+                ),
+              ],
             ],
           ),
         ),

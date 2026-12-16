@@ -34,5 +34,10 @@ service cloud.firestore {
     match /bully_reports/{reportId} {
       allow read, write: if isSignedIn();
     }
+
+    match /verification_logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && currentUserRole() in ['guru', 'super_admin'];
+    }
   }
 }

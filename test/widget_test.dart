@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bullyfy/services/email_otp_service.dart';
 import 'package:bullyfy/utils/distance_helper.dart';
 import 'package:bullyfy/utils/validators.dart';
 
@@ -29,5 +30,33 @@ void main() {
     expect(Validators.isTeacherBelajarEmail('andi@guru.sma.belajar.id'), isTrue);
     expect(Validators.isTeacherBelajarEmail('siswa@sma.belajar.id'), isFalse);
     expect(Validators.isTeacherBelajarEmail('guru@gmail.com'), isFalse);
+  });
+
+  test('generateOtp produces a 6-digit numeric code', () {
+    final otp = EmailOtpService.generateOtp();
+    expect(otp.length, 6);
+    expect(int.tryParse(otp), isNotNull);
+  });
+
+  test('validatePhone enforces 08/+62 prefix and 10-15 digits', () {
+    expect(Validators.validatePhone('081234567890'), isNull);
+    expect(Validators.validatePhone('+6281234567890'), isNull);
+    expect(Validators.validatePhone(''), isNotNull);
+    expect(Validators.validatePhone('1234567890'), isNotNull);
+    expect(Validators.validatePhone('08123'), isNotNull);
+    expect(Validators.validatePhone('081234abcd'), isNotNull);
+    expect(
+      Validators.normalizePhone('+6281234567890'),
+      Validators.normalizePhone('081234567890'),
+    );
+  });
+
+  test('validateName and validatePassword enforce minimum rules', () {
+    expect(Validators.validateName('Budi Santoso'), isNull);
+    expect(Validators.validateName('12345'), isNotNull);
+    expect(Validators.validateName('Ab'), isNotNull);
+    expect(Validators.validatePassword('123456'), isNull);
+    expect(Validators.validatePassword('   '), isNotNull);
+    expect(Validators.validatePassword('123'), isNotNull);
   });
 }
