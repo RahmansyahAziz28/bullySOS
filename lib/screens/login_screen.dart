@@ -183,6 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
           child: Form(
             key: _loginFormKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -245,11 +246,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: _loginPasswordCtrl,
                   obscureText: !_loginPasswordVisible,
                   style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Masukkan password';
-                    if (v.length < 6) return 'Password minimal 6 karakter';
-                    return null;
-                  },
+                  validator: Validators.validatePassword,
                   decoration: AppTheme.inputDecoration(
                     label: 'Password',
                     icon: Icons.lock_outline_rounded,

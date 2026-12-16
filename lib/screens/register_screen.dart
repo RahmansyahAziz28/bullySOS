@@ -157,6 +157,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -233,9 +234,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: _nameCtrl,
                   style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: (v) => _validateRequired(
+                  validator: (v) => Validators.validateName(
                     v,
-                    isSiswa ? 'Masukkan nama siswa' : 'Masukkan nama guru',
+                    label: isSiswa ? 'nama siswa' : 'nama guru',
                   ),
                   decoration: AppTheme.inputDecoration(
                     label: isSiswa ? 'Nama Siswa' : 'Nama Guru',
@@ -247,7 +248,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   TextFormField(
                     controller: _classCtrl,
                     style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) => _validateRequired(v, 'Masukkan kelas'),
+                    validator: (v) => Validators.validateRequired(
+                      v,
+                      'Masukkan kelas',
+                      minLength: 2,
+                    ),
                     decoration: AppTheme.inputDecoration(
                       label: 'Kelas (cth: X IPA 1)',
                       icon: Icons.class_outlined,
@@ -259,15 +264,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _phoneCtrl,
                   keyboardType: TextInputType.phone,
                   style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: (v) => _validatePhone(
+                  validator: (v) => Validators.validatePhone(
                     v,
-                    'Masukkan nomor telepon siswa',
-                    optional: isGuru,
+                    emptyMessage: isSiswa
+                        ? 'Masukkan nomor telepon siswa'
+                        : 'Masukkan nomor telepon guru',
                   ),
                   decoration: AppTheme.inputDecoration(
                     label: isSiswa
                         ? 'No. Telepon Siswa'
-                        : 'No. Telepon Guru (opsional)',
+                        : 'No. Telepon Guru',
                     icon: Icons.phone_android_rounded,
                   ),
                 ),
@@ -277,8 +283,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     controller: _parent1Ctrl,
                     keyboardType: TextInputType.phone,
                     style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) =>
-                        _validatePhone(v, 'Masukkan nomor orang tua 1'),
+                    validator: (v) => Validators.validatePhone(
+                      v,
+                      emptyMessage: 'Masukkan nomor orang tua 1',
+                    ),
                     decoration: AppTheme.inputDecoration(
                       label: 'No. Telepon Orang Tua / Wali 1',
                       icon: Icons.contact_phone_outlined,
@@ -289,8 +297,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     controller: _parent2Ctrl,
                     keyboardType: TextInputType.phone,
                     style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) =>
-                        _validatePhone(v, 'Masukkan nomor orang tua 2'),
+                    validator: (v) {
+                      final base = Validators.validatePhone(
+                        v,
+                        emptyMessage: 'Masukkan nomor orang tua 2',
+                      );
+                      if (base != null) return base;
+                      if (Validators.normalizePhone(_parent1Ctrl.text) ==
+                          Validators.normalizePhone(v ?? '')) {
+                        return 'No. Wali 2 tidak boleh sama dengan No. Wali 1';
+                      }
+                      return null;
+                    },
                     decoration: AppTheme.inputDecoration(
                       label: 'No. Telepon Orang Tua / Wali 2',
                       icon: Icons.contact_phone_outlined,
@@ -302,7 +320,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _passwordCtrl,
                   obscureText: !_passwordVisible,
                   style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: _validatePassword,
+                  validator: Validators.validatePassword,
                   decoration: AppTheme.inputDecoration(
                     label: 'Password',
                     icon: Icons.lock_outline_rounded,
@@ -384,28 +402,5 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       ),
     );
-  }
-
-  String? _validateRequired(String? value, String message) {
-    if (value == null || value.trim().isEmpty) return message;
-    return null;
-  }
-
-  String? _validatePhone(
-    String? value,
-    String message, {
-    bool optional = false,
-  }) {
-    final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return optional ? null : message;
-    final digits = trimmed.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.length < 8) return 'Nomor telepon minimal 8 digit';
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) return 'Masukkan password';
-    if (value.length < 6) return 'Password minimal 6 karakter';
-    return null;
   }
 }

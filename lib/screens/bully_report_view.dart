@@ -106,6 +106,7 @@ class _BullyReportViewState extends State<BullyReportView> {
             ),
             child: Form(
               key: _formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -155,9 +156,10 @@ class _BullyReportViewState extends State<BullyReportView> {
                   TextFormField(
                     controller: _descCtrl,
                     maxLines: 4,
+                    maxLength: 500,
                     style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) => (v == null || v.trim().length < 5)
-                        ? 'Tuliskan deskripsi kejadian (minimal 5 karakter)'
+                    validator: (v) => (v == null || v.trim().length < 10)
+                        ? 'Tuliskan deskripsi kejadian (minimal 10 karakter)'
                         : null,
                     decoration: AppTheme.inputDecoration(
                       label: 'Deskripsi Kejadian',
