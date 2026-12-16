@@ -18,11 +18,19 @@ class VictimInfoCard extends StatelessWidget {
     required this.onNavigate,
   });
 
-  Future<void> _callNumber(String phone) async {
+  Future<void> _callNumber(BuildContext context, String phone) async {
     final cleaned = phone.trim();
     if (cleaned.isEmpty) return;
     final uri = Uri(scheme: 'tel', path: cleaned);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tidak dapat membuka aplikasi telepon.'),
+          backgroundColor: AppTheme.sosRed,
+        ),
+      );
+    }
   }
 
   @override
@@ -134,19 +142,21 @@ class VictimInfoCard extends StatelessWidget {
                       _PhoneRow(
                         label: 'No. Siswa',
                         phone: session.victimPhone,
-                        onTap: () => _callNumber(session.victimPhone),
+                        onTap: () => _callNumber(context, session.victimPhone),
                       ),
                     if (session.victimParentPhone1.isNotEmpty)
                       _PhoneRow(
                         label: 'No. Wali 1',
                         phone: session.victimParentPhone1,
-                        onTap: () => _callNumber(session.victimParentPhone1),
+                        onTap: () =>
+                            _callNumber(context, session.victimParentPhone1),
                       ),
                     if (session.victimParentPhone2.isNotEmpty)
                       _PhoneRow(
                         label: 'No. Wali 2',
                         phone: session.victimParentPhone2,
-                        onTap: () => _callNumber(session.victimParentPhone2),
+                        onTap: () =>
+                            _callNumber(context, session.victimParentPhone2),
                       ),
                   ],
                 ),
