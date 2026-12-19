@@ -15,6 +15,12 @@ class BullyReportModel {
   final String reporterClass;
   final String schoolName;
   final String category;
+  final String what;
+  final String who;
+  final String whenOccurred;
+  final String whereOccurred;
+  final String why;
+  final String how;
   final String description;
   final DateTime createdAt;
 
@@ -25,9 +31,23 @@ class BullyReportModel {
     this.reporterClass = '',
     this.schoolName = '',
     required this.category,
-    required this.description,
+    this.what = '',
+    this.who = '',
+    this.whenOccurred = '',
+    this.whereOccurred = '',
+    this.why = '',
+    this.how = '',
+    this.description = '',
     required this.createdAt,
   });
+
+  bool get has5W1H =>
+      what.isNotEmpty ||
+      who.isNotEmpty ||
+      whenOccurred.isNotEmpty ||
+      whereOccurred.isNotEmpty ||
+      why.isNotEmpty ||
+      how.isNotEmpty;
 
   factory BullyReportModel.fromMap(Map<String, dynamic> map, String docId) {
     return BullyReportModel(
@@ -37,6 +57,12 @@ class BullyReportModel {
       reporterClass: map['reporterClass'] as String? ?? '',
       schoolName: map['schoolName'] as String? ?? '',
       category: map['category'] as String? ?? BullyCategory.fisik,
+      what: map['what'] as String? ?? '',
+      who: map['who'] as String? ?? '',
+      whenOccurred: map['whenOccurred'] as String? ?? '',
+      whereOccurred: map['whereOccurred'] as String? ?? '',
+      why: map['why'] as String? ?? '',
+      how: map['how'] as String? ?? '',
       description: map['description'] as String? ?? '',
       createdAt: map['createdAt'] is Timestamp
           ? (map['createdAt'] as Timestamp).toDate()
@@ -51,6 +77,12 @@ class BullyReportModel {
       'reporterClass': reporterClass,
       'schoolName': schoolName,
       'category': category,
+      'what': what,
+      'who': who,
+      'whenOccurred': whenOccurred,
+      'whereOccurred': whereOccurred,
+      'why': why,
+      'how': how,
       'description': description,
       'createdAt': Timestamp.fromDate(createdAt),
     };

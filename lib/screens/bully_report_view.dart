@@ -4,9 +4,12 @@ import '../models/bully_report_model.dart';
 import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
+import '../utils/validators.dart';
+import '../widgets/guide_link_card.dart';
+import 'bully_report_detail_screen.dart';
 
 /// Menu "Lapor Bully":
-/// - Siswa: submit a report (jenis laporan + deskripsi) and view own reports.
+/// - Siswa: submit a 5W1H report (jenis laporan + What, Who, When, Where, Why, How).
 /// - Guru: view incoming reports from students in the same school.
 class BullyReportView extends StatefulWidget {
   final UserModel user;
@@ -20,7 +23,13 @@ class BullyReportView extends StatefulWidget {
 class _BullyReportViewState extends State<BullyReportView> {
   final _firestoreService = FirestoreService();
   final _formKey = GlobalKey<FormState>();
-  final _descCtrl = TextEditingController();
+
+  final _whatCtrl = TextEditingController();
+  final _whoCtrl = TextEditingController();
+  final _whenCtrl = TextEditingController();
+  final _whereCtrl = TextEditingController();
+  final _whyCtrl = TextEditingController();
+  final _howCtrl = TextEditingController();
 
   String _selectedCategory = BullyCategory.fisik;
   bool _isSubmitting = false;
@@ -29,7 +38,12 @@ class _BullyReportViewState extends State<BullyReportView> {
 
   @override
   void dispose() {
-    _descCtrl.dispose();
+    _whatCtrl.dispose();
+    _whoCtrl.dispose();
+    _whenCtrl.dispose();
+    _whereCtrl.dispose();
+    _whyCtrl.dispose();
+    _howCtrl.dispose();
     super.dispose();
   }
 
@@ -44,23 +58,30 @@ class _BullyReportViewState extends State<BullyReportView> {
         reporterClass: widget.user.studentClass,
         schoolName: widget.user.schoolName,
         category: _selectedCategory,
-        description: _descCtrl.text,
+        what: _whatCtrl.text,
+        who: _whoCtrl.text,
+        whenOccurred: _whenCtrl.text,
+        whereOccurred: _whereCtrl.text,
+        why: _whyCtrl.text,
+        how: _howCtrl.text,
       );
-      _descCtrl.clear();
+      _whatCtrl.clear();
+      _whoCtrl.clear();
+      _whenCtrl.clear();
+      _whereCtrl.clear();
+      _whyCtrl.clear();
+      _howCtrl.clear();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Laporan bullying berhasil dikirim ke Guru.'),
-          backgroundColor: AppTheme.safeGreen,
-        ),
+      AppTheme.showSnackbar(
+        context,
+        'Laporan bullying (5W1H) berhasil dikirim ke Guru.',
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal mengirim laporan: $e'),
-          backgroundColor: AppTheme.sosRed,
-        ),
+      AppTheme.showSnackbar(
+        context,
+        'Gagal mengirim laporan: $e',
+        isError: true,
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -89,6 +110,8 @@ class _BullyReportViewState extends State<BullyReportView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const GuideLinkCard(),
+        const SizedBox(height: 16),
         if (!_isGuru) ...[
           Container(
             padding: const EdgeInsets.all(18),
@@ -111,7 +134,7 @@ class _BullyReportViewState extends State<BullyReportView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Lapor Tindakan Bullying',
+                    'Lapor Tindakan Bullying (5W1H)',
                     style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 18,
@@ -152,19 +175,50 @@ class _BullyReportViewState extends State<BullyReportView> {
                       if (val != null) setState(() => _selectedCategory = val);
                     },
                   ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _descCtrl,
-                    maxLines: 4,
-                    maxLength: 500,
-                    style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) => (v == null || v.trim().length < 10)
-                        ? 'Tuliskan deskripsi kejadian (minimal 10 karakter)'
-                        : null,
-                    decoration: AppTheme.inputDecoration(
-                      label: 'Deskripsi Kejadian',
-                      icon: Icons.description_outlined,
-                    ),
+                  const SizedBox(height: 12),
+                  _field5W1H(
+                    controller: _whatCtrl,
+                    label: 'What (Apa yang terjadi?)',
+                    icon: Icons.help_outline_rounded,
+                    minLength: 5,
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  _field5W1H(
+                    controller: _whoCtrl,
+                    label: 'Who (Siapa pelaku/korban/saksi?)',
+                    icon: Icons.people_outline_rounded,
+                    minLength: 3,
+                  ),
+                  const SizedBox(height: 12),
+                  _field5W1H(
+                    controller: _whenCtrl,
+                    label: 'When (Kapan kejadiannya?)',
+                    icon: Icons.schedule_rounded,
+                    minLength: 3,
+                  ),
+                  const SizedBox(height: 12),
+                  _field5W1H(
+                    controller: _whereCtrl,
+                    label: 'Where (Di mana lokasi kejadian?)',
+                    icon: Icons.place_outlined,
+                    minLength: 3,
+                  ),
+                  const SizedBox(height: 12),
+                  _field5W1H(
+                    controller: _whyCtrl,
+                    label: 'Why (Mengapa bisa terjadi?)',
+                    icon: Icons.psychology_outlined,
+                    minLength: 5,
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  _field5W1H(
+                    controller: _howCtrl,
+                    label: 'How (Bagaimana kronologi kejadiannya?)',
+                    icon: Icons.description_outlined,
+                    minLength: 10,
+                    maxLines: 3,
                   ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -254,74 +308,112 @@ class _BullyReportViewState extends State<BullyReportView> {
                     ? r.reporterName
                     : '${r.reporterName} (${r.reporterClass})';
 
-                return Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.border),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppTheme.sosRed.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(20),
+                return InkWell(
+                  onTap: _isGuru
+                      ? () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  BullyReportDetailScreen(report: r),
                             ),
-                            child: Text(
-                              r.category,
-                              style: const TextStyle(
-                                color: AppTheme.sosRed,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                          )
+                      : null,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppTheme.border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primary.withValues(alpha: 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppTheme.sosRed.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                r.category,
+                                style: const TextStyle(
+                                  color: AppTheme.sosRed,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                          const Spacer(),
+                            const Spacer(),
+                            Text(
+                              dateStr,
+                              style: const TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_isGuru) ...[
+                          const SizedBox(height: 8),
                           Text(
-                            dateStr,
+                            'Pelapor: $reporterInfo',
                             style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 11,
+                              color: AppTheme.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
-                      ),
-                      if (_isGuru) ...[
                         const SizedBox(height: 8),
-                        Text(
-                          'Pelapor: $reporterInfo',
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                        if (r.has5W1H) ...[
+                          _itemRow('What', r.what),
+                          _itemRow('Who', r.who),
+                          _itemRow('When', r.whenOccurred),
+                          _itemRow('Where', r.whereOccurred),
+                          _itemRow('Why', r.why),
+                          _itemRow('How', r.how),
+                        ] else
+                          Text(
+                            r.description,
+                            style: const TextStyle(
+                              color: AppTheme.textPrimary,
+                              fontSize: 14,
+                              height: 1.45,
+                            ),
                           ),
-                        ),
+                        if (_isGuru) ...[
+                          const SizedBox(height: 10),
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Icon(Icons.picture_as_pdf_outlined,
+                                  size: 15, color: AppTheme.primary),
+                              SizedBox(width: 4),
+                              Text(
+                                'Tap untuk detail & download PDF',
+                                style: TextStyle(
+                                  color: AppTheme.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
-                      const SizedBox(height: 8),
-                      Text(
-                        r.description,
-                        style: const TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 14,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 );
               }).toList(),
@@ -329,6 +421,52 @@ class _BullyReportViewState extends State<BullyReportView> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _field5W1H({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    int minLength = 3,
+    int maxLines = 1,
+  }) {
+    return TextFormField(
+      controller: controller,
+      maxLines: maxLines,
+      style: const TextStyle(color: AppTheme.textPrimary),
+      validator: (v) => Validators.validateRequired(
+        v,
+        'Kolom ini wajib diisi',
+        minLength: minLength,
+      ),
+      decoration: AppTheme.inputDecoration(label: label, icon: icon),
+    );
+  }
+
+  Widget _itemRow(String label, String value) {
+    if (value.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: RichText(
+        text: TextSpan(
+          style: const TextStyle(
+            color: AppTheme.textPrimary,
+            fontSize: 13,
+            height: 1.4,
+          ),
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primary,
+              ),
+            ),
+            TextSpan(text: value),
+          ],
+        ),
+      ),
     );
   }
 }
