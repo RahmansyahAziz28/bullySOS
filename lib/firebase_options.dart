@@ -18,7 +18,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyA1on71wHqUWcbHb7Jglt9JzzVv6d0SheY',
-    appId: '1:576344594874:android:6dd45bedde3a759843e583',
+    appId: '1:576344594874:android:731581fd755745bd43e583',
     messagingSenderId: '576344594874',
     projectId: 'bullyfy-241c9',
     storageBucket: 'bullyfy-241c9.firebasestorage.app',

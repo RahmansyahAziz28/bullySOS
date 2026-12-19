@@ -1,4 +1,4 @@
-package com.example.bullyfy
+package id.safealert.bullyfy
 
 import android.content.ContentValues
 import android.os.Build
@@ -11,7 +11,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val STORAGE_CHANNEL = "com.example.bullyfy/storage"
+        private const val STORAGE_CHANNEL = "id.safealert.bullyfy/storage"
         private const val RECORDINGS_FOLDER = "SafeAlert"
     }
 
@@ -19,36 +19,55 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "saveRecordingToDownloads") {
-                    val sourcePath = call.argument<String>("sourcePath")
-                    val fileName = call.argument<String>("fileName")
-                    if (sourcePath.isNullOrBlank() || fileName.isNullOrBlank()) {
-                        result.error("INVALID_ARGS", "Missing sourcePath or fileName", null)
-                        return@setMethodCallHandler
+                when (call.method) {
+                    "saveRecordingToDownloads" -> {
+                        val sourcePath = call.argument<String>("sourcePath")
+                        val fileName = call.argument<String>("fileName")
+                        if (sourcePath.isNullOrBlank() || fileName.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing sourcePath or fileName", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val saved = saveToDownloadsFolder(sourcePath, fileName, "audio/mp4")
+                            result.success(saved)
+                        } catch (e: Exception) {
+                            result.error("SAVE_FAILED", e.message, null)
+                        }
                     }
-                    try {
-                        val saved = saveToDownloadsFolder(sourcePath, fileName)
-                        result.success(saved)
-                    } catch (e: Exception) {
-                        result.error("SAVE_FAILED", e.message, null)
+                    "savePdfToDownloads" -> {
+                        val sourcePath = call.argument<String>("sourcePath")
+                        val fileName = call.argument<String>("fileName")
+                        if (sourcePath.isNullOrBlank() || fileName.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing sourcePath or fileName", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val saved = saveToDownloadsFolder(sourcePath, fileName, "application/pdf")
+                            result.success(saved)
+                        } catch (e: Exception) {
+                            result.error("SAVE_FAILED", e.message, null)
+                        }
                     }
-                } else {
-                    result.notImplemented()
+                    else -> result.notImplemented()
                 }
             }
     }
 
-    private fun saveToDownloadsFolder(sourcePath: String, fileName: String): String {
+    private fun saveToDownloadsFolder(
+        sourcePath: String,
+        fileName: String,
+        mimeType: String,
+    ): String {
         val sourceFile = File(sourcePath)
         if (!sourceFile.exists()) {
-            throw IllegalStateException("Source recording file not found: $sourcePath")
+            throw IllegalStateException("Source file not found: $sourcePath")
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = applicationContext.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4")
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(
                     MediaStore.MediaColumns.RELATIVE_PATH,
                     "${Environment.DIRECTORY_DOWNLOADS}/$RECORDINGS_FOLDER",
