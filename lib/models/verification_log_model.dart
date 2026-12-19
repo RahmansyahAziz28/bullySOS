@@ -8,6 +8,7 @@ class VerificationAction {
 
 class VerificationLogModel {
   final String id;
+  final String targetRole;
   final String studentUid;
   final String studentName;
   final String studentClass;
@@ -20,6 +21,7 @@ class VerificationLogModel {
 
   const VerificationLogModel({
     required this.id,
+    this.targetRole = 'siswa',
     required this.studentUid,
     required this.studentName,
     this.studentClass = '',
@@ -34,6 +36,7 @@ class VerificationLogModel {
   factory VerificationLogModel.fromMap(Map<String, dynamic> map, String docId) {
     return VerificationLogModel(
       id: docId,
+      targetRole: map['targetRole'] as String? ?? 'siswa',
       studentUid: map['studentUid'] as String? ?? '',
       studentName: map['studentName'] as String? ?? '',
       studentClass: map['studentClass'] as String? ?? '',
@@ -50,6 +53,7 @@ class VerificationLogModel {
 
   Map<String, dynamic> toMap() {
     return {
+      'targetRole': targetRole,
       'studentUid': studentUid,
       'studentName': studentName,
       'studentClass': studentClass,

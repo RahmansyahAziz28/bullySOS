@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/validators.dart';
+import '../widgets/guide_link_card.dart';
 
 /// Super Admin view: only adds & lists schools.
 class SuperAdminView extends StatefulWidget {
@@ -15,6 +16,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
   final _firestoreService = FirestoreService();
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
+  final _npsnCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
 
   bool _isSubmitting = false;
@@ -22,6 +24,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _npsnCtrl.dispose();
     _addressCtrl.dispose();
     super.dispose();
   }
@@ -33,9 +36,11 @@ class _SuperAdminViewState extends State<SuperAdminView> {
     try {
       await _firestoreService.addSchool(
         name: _nameCtrl.text,
+        npsn: _npsnCtrl.text,
         address: _addressCtrl.text,
       );
       _nameCtrl.clear();
+      _npsnCtrl.clear();
       _addressCtrl.clear();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,9 +67,11 @@ class _SuperAdminViewState extends State<SuperAdminView> {
   Future<void> _showEditDialog(
     String schoolId,
     String currentName,
+    String currentNpsn,
     String currentAddress,
   ) async {
     final nameCtrl = TextEditingController(text: currentName);
+    final npsnCtrl = TextEditingController(text: currentNpsn);
     final addrCtrl = TextEditingController(text: currentAddress);
     final editKey = GlobalKey<FormState>();
 
@@ -101,10 +108,27 @@ class _SuperAdminViewState extends State<SuperAdminView> {
               ),
               const SizedBox(height: 12),
               TextFormField(
+                controller: npsnCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 8,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                validator: Validators.validateNpsn,
+                decoration: AppTheme.inputDecoration(
+                  label: 'NPSN (8 digit)',
+                  icon: Icons.numbers_rounded,
+                ).copyWith(counterText: ''),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
                 controller: addrCtrl,
                 style: const TextStyle(color: AppTheme.textPrimary),
+                validator: (v) => Validators.validateRequired(
+                  v,
+                  'Masukkan lokasi sekolah',
+                  minLength: 3,
+                ),
                 decoration: AppTheme.inputDecoration(
-                  label: 'Alamat Sekolah (opsional)',
+                  label: 'Lokasi Sekolah',
                   icon: Icons.location_on_outlined,
                 ),
               ),
@@ -140,6 +164,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
           schoolId: schoolId,
           oldName: currentName,
           newName: nameCtrl.text,
+          newNpsn: npsnCtrl.text,
           newAddress: addrCtrl.text,
         );
         if (!mounted) return;
@@ -162,6 +187,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
       }
     }
     nameCtrl.dispose();
+    npsnCtrl.dispose();
     addrCtrl.dispose();
   }
 
@@ -239,6 +265,8 @@ class _SuperAdminViewState extends State<SuperAdminView> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        const GuideLinkCard(),
+        const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -283,10 +311,27 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  controller: _npsnCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 8,
+                  style: const TextStyle(color: AppTheme.textPrimary),
+                  validator: Validators.validateNpsn,
+                  decoration: AppTheme.inputDecoration(
+                    label: 'NPSN (8 digit)',
+                    icon: Icons.numbers_rounded,
+                  ).copyWith(counterText: ''),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
                   controller: _addressCtrl,
                   style: const TextStyle(color: AppTheme.textPrimary),
+                  validator: (v) => Validators.validateRequired(
+                    v,
+                    'Masukkan lokasi sekolah',
+                    minLength: 3,
+                  ),
                   decoration: AppTheme.inputDecoration(
-                    label: 'Alamat Sekolah (opsional)',
+                    label: 'Lokasi Sekolah',
                     icon: Icons.location_on_outlined,
                   ),
                 ),
@@ -370,6 +415,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
               children: schools.map((s) {
                 final id = s['id'] as String? ?? '';
                 final name = s['name'] as String? ?? '';
+                final npsn = s['npsn'] as String? ?? '';
                 final address = s['address'] as String? ?? '';
                 final isActive = s['isActive'] as bool? ?? true;
                 return Container(
@@ -440,6 +486,17 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                                 ),
                               ],
                             ),
+                            if (npsn.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'NPSN: $npsn',
+                                style: const TextStyle(
+                                  color: AppTheme.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                             if (address.isNotEmpty) ...[
                               const SizedBox(height: 2),
                               Text(
@@ -457,7 +514,8 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                         tooltip: 'Edit Sekolah',
                         icon: const Icon(Icons.edit_outlined,
                             color: AppTheme.primary, size: 20),
-                        onPressed: () => _showEditDialog(id, name, address),
+                        onPressed: () =>
+                            _showEditDialog(id, name, npsn, address),
                       ),
                       IconButton(
                         tooltip: isActive

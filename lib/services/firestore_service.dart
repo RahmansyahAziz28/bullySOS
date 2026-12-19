@@ -18,6 +18,8 @@ class FirestoreService {
       _db.collection('verification_logs');
   CollectionReference<Map<String, dynamic>> get _sosSessions =>
       _db.collection('sos_sessions');
+  DocumentReference<Map<String, dynamic>> get _maintenanceDoc =>
+      _db.collection('system').doc('maintenance');
 
   // ─── SCHOOL OPERATIONS (Super Admin) ──────────────────────────────────────
 
@@ -31,16 +33,33 @@ class FirestoreService {
     });
   }
 
+  Future<bool> _schoolNpsnExists(String npsn, {String? excludeId}) async {
+    final target = npsn.trim();
+    if (target.isEmpty) return false;
+    final snap = await _schools.get();
+    return snap.docs.any((doc) {
+      if (excludeId != null && doc.id == excludeId) return false;
+      final existing = (doc.data()['npsn'] as String? ?? '').trim();
+      return existing == target;
+    });
+  }
+
   Future<void> addSchool({
     required String name,
+    required String npsn,
     String address = '',
   }) async {
     final trimmed = name.trim();
+    final trimmedNpsn = npsn.trim();
     if (await _schoolNameExists(trimmed)) {
       throw StateError('Sekolah "$trimmed" sudah terdaftar.');
     }
+    if (await _schoolNpsnExists(trimmedNpsn)) {
+      throw StateError('NPSN "$trimmedNpsn" sudah terdaftar.');
+    }
     await _schools.add({
       'name': trimmed,
+      'npsn': trimmedNpsn,
       'address': address.trim(),
       'isActive': true,
       'createdAt': Timestamp.fromDate(DateTime.now()),
@@ -52,17 +71,23 @@ class FirestoreService {
     required String schoolId,
     required String oldName,
     required String newName,
+    required String newNpsn,
     required String newAddress,
   }) async {
     final trimmedNew = newName.trim();
     final trimmedOld = oldName.trim();
+    final trimmedNpsn = newNpsn.trim();
 
     if (await _schoolNameExists(trimmedNew, excludeId: schoolId)) {
       throw StateError('Sekolah "$trimmedNew" sudah terdaftar.');
     }
+    if (await _schoolNpsnExists(trimmedNpsn, excludeId: schoolId)) {
+      throw StateError('NPSN "$trimmedNpsn" sudah terdaftar.');
+    }
 
     await _schools.doc(schoolId).update({
       'name': trimmedNew,
+      'npsn': trimmedNpsn,
       'address': newAddress.trim(),
     });
 
@@ -144,6 +169,14 @@ class FirestoreService {
     }
   }
 
+  /// Stream a single user document in real time (e.g. instant verification status updates)
+  Stream<UserModel?> streamUser(String uid) {
+    return _users.doc(uid).snapshots().map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      return UserModel.fromMap(doc.data()!);
+    });
+  }
+
   Future<void> updateFcmToken(String uid, String token) async {
     try {
       await _users.doc(uid).update({'fcmToken': token});
@@ -214,6 +247,7 @@ class FirestoreService {
     final logRef = _verificationLogs.doc();
     final log = VerificationLogModel(
       id: logRef.id,
+      targetRole: UserRole.siswa,
       studentUid: student.uid,
       studentName: student.name,
       studentClass: student.studentClass,
@@ -227,18 +261,131 @@ class FirestoreService {
     await logRef.set(log.toMap());
   }
 
-  /// Stream verification & rejection history for [schoolName], newest first
+  /// Super Admin verifies or rejects a Guru account and records an audit log
+  Future<void> setGuruVerification({
+    required UserModel guru,
+    required UserModel superAdmin,
+    required String action,
+    String note = '',
+  }) async {
+    final now = DateTime.now();
+    await _users.doc(guru.uid).update({
+      'isVerifiedByTeacher': action == VerificationAction.verified,
+      'verificationStatus': action,
+      'verifiedByName': superAdmin.name,
+      'verifiedByUid': superAdmin.uid,
+      'verifiedAt': Timestamp.fromDate(now),
+    });
+
+    final logRef = _verificationLogs.doc();
+    final log = VerificationLogModel(
+      id: logRef.id,
+      targetRole: UserRole.guru,
+      studentUid: guru.uid,
+      studentName: guru.name,
+      studentClass: '',
+      schoolName: guru.schoolName,
+      action: action,
+      guruUid: superAdmin.uid,
+      guruName: superAdmin.name,
+      note: note.trim(),
+      createdAt: now,
+    );
+    await logRef.set(log.toMap());
+  }
+
+  /// Stream student verification & rejection history for [schoolName], newest first
   Stream<List<VerificationLogModel>> streamVerificationLogs(String schoolName) {
     final target = schoolName.trim().toLowerCase();
     if (target.isEmpty) return Stream.value(const []);
     return _verificationLogs.snapshots().map((snapshot) {
       final list = snapshot.docs
           .map((doc) => VerificationLogModel.fromMap(doc.data(), doc.id))
-          .where((l) => l.schoolName.trim().toLowerCase() == target)
+          .where((l) =>
+              l.targetRole == UserRole.siswa &&
+              l.schoolName.trim().toLowerCase() == target)
           .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
+  }
+
+  /// Stream Guru verification & rejection history (Super Admin), newest first
+  Stream<List<VerificationLogModel>> streamGuruVerificationLogs() {
+    return _verificationLogs.snapshots().map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => VerificationLogModel.fromMap(doc.data(), doc.id))
+          .where((l) => l.targetRole == UserRole.guru)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  // ─── ANNUAL DATABASE RESET (Super Admin) ──────────────────────────────────
+
+  Stream<Map<String, dynamic>?> streamMaintenanceStatus() {
+    return _maintenanceDoc.snapshots().map((doc) => doc.data());
+  }
+
+  Future<int> _deleteDocsInBatches(List<DocumentReference> refs) async {
+    var deleted = 0;
+    const chunkSize = 400;
+    for (var i = 0; i < refs.length; i += chunkSize) {
+      final end = (i + chunkSize < refs.length) ? i + chunkSize : refs.length;
+      final batch = _db.batch();
+      for (final ref in refs.sublist(i, end)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+      deleted += end - i;
+    }
+    return deleted;
+  }
+
+  /// Resets all Firestore operational data, histories, and non-superadmin user docs.
+  Future<Map<String, int>> resetAnnualDatabase({
+    required UserModel superAdmin,
+  }) async {
+    final sosSnap = await _sosSessions.get();
+    final reportsSnap = await _bullyReports.get();
+    final logsSnap = await _verificationLogs.get();
+    final usersSnap = await _users.get();
+
+    final nonSuperAdminRefs = usersSnap.docs
+        .where((doc) => (doc.data()['role'] as String? ?? '') != UserRole.superAdmin)
+        .map((doc) => doc.reference)
+        .toList();
+
+    final deletedSos = await _deleteDocsInBatches(
+      sosSnap.docs.map((d) => d.reference).toList(),
+    );
+    final deletedReports = await _deleteDocsInBatches(
+      reportsSnap.docs.map((d) => d.reference).toList(),
+    );
+    final deletedLogs = await _deleteDocsInBatches(
+      logsSnap.docs.map((d) => d.reference).toList(),
+    );
+    final deletedUsers = await _deleteDocsInBatches(nonSuperAdminRefs);
+
+    final now = DateTime.now();
+    await _maintenanceDoc.set({
+      'lastResetYear': now.year,
+      'lastResetAt': Timestamp.fromDate(now),
+      'lastResetBy': superAdmin.name,
+      'lastResetByUid': superAdmin.uid,
+      'deletedSos': deletedSos,
+      'deletedReports': deletedReports,
+      'deletedLogs': deletedLogs,
+      'deletedUsers': deletedUsers,
+    });
+
+    return {
+      'sos': deletedSos,
+      'reports': deletedReports,
+      'logs': deletedLogs,
+      'users': deletedUsers,
+    };
   }
 
   /// Find a user by email (returns null if not found)
@@ -264,9 +411,16 @@ class FirestoreService {
     String reporterClass = '',
     String schoolName = '',
     required String category,
-    required String description,
+    required String what,
+    required String who,
+    required String whenOccurred,
+    required String whereOccurred,
+    required String why,
+    required String how,
   }) async {
     final docRef = _bullyReports.doc();
+    final summary =
+        'Apa: ${what.trim()}\nSiapa: ${who.trim()}\nKapan: ${whenOccurred.trim()}\nDi mana: ${whereOccurred.trim()}\nMengapa: ${why.trim()}\nBagaimana: ${how.trim()}';
     final report = BullyReportModel(
       id: docRef.id,
       reporterUid: reporterUid,
@@ -274,7 +428,13 @@ class FirestoreService {
       reporterClass: reporterClass,
       schoolName: schoolName,
       category: category,
-      description: description.trim(),
+      what: what.trim(),
+      who: who.trim(),
+      whenOccurred: whenOccurred.trim(),
+      whereOccurred: whereOccurred.trim(),
+      why: why.trim(),
+      how: how.trim(),
+      description: summary,
       createdAt: DateTime.now(),
     );
     await docRef.set(report.toMap());

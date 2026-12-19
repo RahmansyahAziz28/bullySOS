@@ -56,7 +56,8 @@ class AuthService {
             effectiveRole == UserRole.siswa ? parentPhone2.trim() : '',
         studentClass:
             effectiveRole == UserRole.siswa ? studentClass.trim() : '',
-        isVerifiedByTeacher: effectiveRole == UserRole.guru,
+        isVerifiedByTeacher: false,
+        verificationStatus: 'pending',
         fcmToken: fcmToken,
         createdAt: DateTime.now(),
       );
