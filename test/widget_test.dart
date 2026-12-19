@@ -59,4 +59,11 @@ void main() {
     expect(Validators.validatePassword('   '), isNotNull);
     expect(Validators.validatePassword('123'), isNotNull);
   });
+
+  test('validateNpsn enforces exactly 8 numeric digits', () {
+    expect(Validators.validateNpsn('20100001'), isNull);
+    expect(Validators.validateNpsn(''), isNotNull);
+    expect(Validators.validateNpsn('1234567'), isNotNull);
+    expect(Validators.validateNpsn('2010000a'), isNotNull);
+  });
 }

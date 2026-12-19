@@ -162,7 +162,7 @@ class _StaticMap extends StatelessWidget {
               height: _tileSize,
               child: Image.network(
                 'https://tile.openstreetmap.org/$zoom/$tx/$ty.png',
-                headers: const {'User-Agent': 'com.example.bullyfy'},
+                headers: const {'User-Agent': 'id.safealert.bullyfy'},
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) =>

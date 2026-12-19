@@ -72,4 +72,36 @@ class AppTheme {
       errorStyle: const TextStyle(color: sosRed),
     );
   }
+
+  /// Consistent floating SnackBar helper used across all screens.
+  static void showSnackbar(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+    SnackBarAction? action,
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          backgroundColor: isError ? sosRed : safeGreen,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          action: action,
+        ),
+      );
+  }
 }

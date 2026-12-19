@@ -83,4 +83,14 @@ class Validators {
     }
     return null;
   }
+
+  /// Validates Indonesian school NPSN (8 numeric digits).
+  static String? validateNpsn(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Masukkan NPSN sekolah';
+    if (!RegExp(r'^\d{8}$').hasMatch(trimmed)) {
+      return 'NPSN harus terdiri dari 8 digit angka';
+    }
+    return null;
+  }
 }

@@ -14,7 +14,9 @@ import '../services/location_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/notification_handler.dart';
 import '../widgets/sos_button.dart';
+import 'annual_reset_view.dart';
 import 'bully_report_view.dart';
+import 'guru_verification_view.dart';
 import 'login_screen.dart';
 import 'map_screen.dart';
 import 'student_verification_view.dart';
@@ -44,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _activeSosSessionId;
   bool _isLoading = false;
 
+  StreamSubscription<UserModel?>? _userSub;
   StreamSubscription<List<SosSessionModel>>? _sosAlertSub;
   final Set<String> _knownSessionIds = {};
   bool _initialSessionsLoaded = false;
@@ -58,45 +61,62 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _userSub?.cancel();
     _sosAlertSub?.cancel();
     _audioRecorder.dispose();
     super.dispose();
   }
 
-  Future<void> _loadUser() async {
+  void _loadUser() {
     final firebaseUser = FirebaseAuth.instance.currentUser;
     if (firebaseUser == null) {
       if (mounted) setState(() => _isLoadingUser = false);
       return;
     }
 
-    try {
-      final user = await _firestoreService.getUser(firebaseUser.uid);
-      if (!mounted) return;
-      final isTestEmail = firebaseUser.email?.endsWith('.test') ?? false;
-      if (user?.role == UserRole.siswa &&
-          !firebaseUser.emailVerified &&
-          !isTestEmail) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const VerifyEmailScreen()),
-        );
-        return;
-      }
-      setState(() {
-        _currentUser = user;
-        _isLoadingUser = false;
-      });
-      if (user?.role == UserRole.guru) {
-        _listenForIncomingSos(guruSchoolName: user?.schoolName ?? '');
-        LocationService.startGuruMonitor(
-          firebaseUser.uid,
-          schoolName: user?.schoolName ?? '',
-        );
-      }
-    } catch (e) {
-      debugPrint('[Home] loadUser error: $e');
-      if (mounted) setState(() => _isLoadingUser = false);
-    }
+    _userSub?.cancel();
+    _userSub = _firestoreService.streamUser(firebaseUser.uid).listen(
+      (user) {
+        if (!mounted) return;
+        final isTestEmail = firebaseUser.email?.endsWith('.test') ?? false;
+        if (user?.role == UserRole.siswa &&
+            !firebaseUser.emailVerified &&
+            !isTestEmail) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => const VerifyEmailScreen()),
+          );
+          return;
+        }
+
+        final previousSchool = _currentUser?.schoolName ?? '';
+        final previousVerified = _currentUser?.isVerifiedByTeacher ?? false;
+
+        setState(() {
+          _currentUser = user;
+          _isLoadingUser = false;
+        });
+
+        if (user?.role == UserRole.guru && user?.isVerifiedByTeacher == true) {
+          if (_sosAlertSub == null ||
+              previousSchool != user!.schoolName ||
+              !previousVerified) {
+            _sosAlertSub?.cancel();
+            _sosAlertSub = null;
+            _initialSessionsLoaded = false;
+            _knownSessionIds.clear();
+            _listenForIncomingSos(guruSchoolName: user!.schoolName);
+            LocationService.startGuruMonitor(
+              firebaseUser.uid,
+              schoolName: user.schoolName,
+            );
+          }
+        }
+      },
+      onError: (e) {
+        debugPrint('[Home] streamUser error: $e');
+        if (mounted) setState(() => _isLoadingUser = false);
+      },
+    );
   }
 
   void _setupNotifications() {
@@ -235,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
         recordedPath != null
             ? '🚨 SOS aktif & rekaman suara dimulai!'
             : '🚨 SOS aktif! (Izin mikrofon belum diberikan)',
+        showLocationAction: true,
       );
     } catch (e) {
       debugPrint('[Home] activateSos error: $e');
@@ -301,29 +322,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showSnackbar(String message, {bool isError = false}) {
+  void _showSnackbar(
+    String message, {
+    bool isError = false,
+    bool showLocationAction = false,
+  }) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-            isError ? const Color(0xFFD32F2F) : const Color(0xFF2E7D32),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        action: isError
-            ? null
-            : _isSosActive
-                ? SnackBarAction(
-                    label: 'Lihat Lokasi',
-                    textColor: Colors.white,
-                    onPressed: () {
-                      if (_activeSosSessionId != null) {
-                        _navigateToMap(_activeSosSessionId!);
-                      }
-                    },
-                  )
-                : null,
-      ),
+    AppTheme.showSnackbar(
+      context,
+      message,
+      isError: isError,
+      action: !isError && showLocationAction && _activeSosSessionId != null
+          ? SnackBarAction(
+              label: 'Lihat Lokasi',
+              textColor: Colors.white,
+              onPressed: () {
+                if (_activeSosSessionId != null) {
+                  _navigateToMap(_activeSosSessionId!);
+                }
+              },
+            )
+          : null,
     );
   }
 
@@ -403,7 +422,56 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildRoleBody(String role) {
     switch (role) {
       case UserRole.superAdmin:
-        return const SuperAdminView();
+        return DefaultTabController(
+          length: 3,
+          child: Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                decoration: BoxDecoration(
+                  color: AppTheme.primarySoft,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.border),
+                ),
+                child: TabBar(
+                  dividerColor: Colors.transparent,
+                  indicator: BoxDecoration(
+                    color: AppTheme.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicatorPadding: const EdgeInsets.all(4),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: AppTheme.primary,
+                  labelStyle: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                  tabs: const [
+                    Tab(text: 'Sekolah'),
+                    Tab(text: 'Verifikasi Guru'),
+                    Tab(text: 'Reset Data'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    const SuperAdminView(),
+                    if (_currentUser != null)
+                      GuruVerificationView(superAdmin: _currentUser!)
+                    else
+                      const SizedBox.shrink(),
+                    if (_currentUser != null)
+                      AnnualResetView(superAdmin: _currentUser!)
+                    else
+                      const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
       case UserRole.guru:
         return StreamBuilder<bool>(
           stream: _firestoreService
@@ -411,6 +479,13 @@ class _HomeScreenState extends State<HomeScreen> {
           initialData: true,
           builder: (context, schoolSnap) {
             final schoolActive = schoolSnap.data ?? false;
+            final guruVerified = _currentUser?.isVerifiedByTeacher ?? false;
+            final canUseGuruFeatures = schoolActive && guruVerified;
+
+            Widget lockedWidget() => !guruVerified
+                ? _buildGuruUnverifiedNotice()
+                : _buildInactiveSchoolNotice(isGuru: true);
+
             return DefaultTabController(
               length: 4,
               child: Column(
@@ -449,18 +524,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(
                     child: TabBarView(
                       children: [
-                        schoolActive
-                            ? _buildGuruBody()
-                            : _buildInactiveSchoolNotice(isGuru: true),
-                        if (!schoolActive)
-                          _buildInactiveSchoolNotice(isGuru: true)
+                        canUseGuruFeatures ? _buildGuruBody() : lockedWidget(),
+                        if (!canUseGuruFeatures)
+                          lockedWidget()
                         else if (_currentUser != null)
                           BullyReportView(user: _currentUser!)
                         else
                           const SizedBox.shrink(),
-                        schoolActive && _currentUser != null
+                        canUseGuruFeatures && _currentUser != null
                             ? StudentVerificationView(guru: _currentUser!)
-                            : _buildInactiveSchoolNotice(isGuru: true),
+                            : lockedWidget(),
                         _buildAkunTab(isGuru: true),
                       ],
                     ),
@@ -532,6 +605,60 @@ class _HomeScreenState extends State<HomeScreen> {
           },
         );
     }
+  }
+
+  Widget _buildGuruUnverifiedNotice() {
+    final isRejected = _currentUser?.verificationStatus == 'rejected';
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: (isRejected ? AppTheme.sosRed : Colors.orange)
+                    .withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isRejected
+                    ? Icons.cancel_outlined
+                    : Icons.hourglass_top_rounded,
+                color: isRejected ? AppTheme.sosRed : Colors.orange.shade800,
+                size: 36,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              isRejected
+                  ? 'Akun Guru Ditolak'
+                  : 'Menunggu Verifikasi Super Admin',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              isRejected
+                  ? 'Verifikasi akun guru Anda ditolak oleh Super Admin. Hubungi Super Admin untuk info lebih lanjut.'
+                  : 'Akun guru Anda sedang menunggu verifikasi dari Super Admin sebelum dapat menerima sinyal SOS atau memverifikasi siswa.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildInactiveSchoolNotice({required bool isGuru}) {
@@ -1114,14 +1241,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final school = _currentUser?.schoolName ?? '';
     final verified = _currentUser?.isVerifiedByTeacher ?? false;
     final vStatus = _currentUser?.verificationStatus ?? 'pending';
-    final vBy = _currentUser?.verifiedByName ?? '';
     final statusLabel = vStatus == 'rejected'
-        ? (vBy.isEmpty ? 'Data ditolak oleh Guru' : 'Ditolak oleh $vBy')
-        : (verified
-            ? (vBy.isEmpty
-                ? 'Data terverifikasi oleh Guru'
-                : 'Terverifikasi oleh $vBy')
-            : 'Menunggu verifikasi data oleh Guru');
+        ? 'Akun ditolak'
+        : (verified ? 'Akun sudah terverifikasi' : 'Menunggu verifikasi');
     final statusColor = vStatus == 'rejected'
         ? AppTheme.sosRed
         : (verified ? AppTheme.safeGreen : Colors.orange.shade800);
@@ -1286,14 +1408,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 _accountRow(
                   'Status Data',
                   user.verificationStatus == 'rejected'
-                      ? (user.verifiedByName.isEmpty
-                          ? 'Ditolak oleh Guru'
-                          : 'Ditolak oleh ${user.verifiedByName}')
+                      ? 'Akun ditolak'
                       : (user.isVerifiedByTeacher
-                          ? (user.verifiedByName.isEmpty
-                              ? 'Terverifikasi oleh Guru'
-                              : 'Terverifikasi oleh ${user.verifiedByName}')
-                          : 'Menunggu Verifikasi Guru'),
+                          ? 'Akun sudah terverifikasi'
+                          : 'Menunggu verifikasi'),
                 ),
               ],
             ],

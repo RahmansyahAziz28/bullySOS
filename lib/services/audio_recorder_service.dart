@@ -8,7 +8,7 @@ import 'package:record/record.dart';
 /// Records audio while SOS is active and saves the result to Download/SafeAlert.
 class AudioRecorderService {
   static const MethodChannel _storageChannel =
-      MethodChannel('com.example.bullyfy/storage');
+      MethodChannel('id.safealert.bullyfy/storage');
 
   final AudioRecorder _recorder = AudioRecorder();
   String? _currentFilePath;
