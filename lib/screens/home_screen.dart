@@ -541,6 +541,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icon(Icons.restart_alt_rounded, color: AppTheme.primary),
             label: 'Reset Data',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: AppTheme.primary),
+            label: 'Akun',
+          ),
         ];
       case UserRole.guru:
         return const [
@@ -600,9 +605,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ? GuruVerificationView(superAdmin: _currentUser!)
               : const SizedBox.shrink();
         }
-        return _currentUser != null
-            ? AnnualResetView(superAdmin: _currentUser!)
-            : const SizedBox.shrink();
+        if (index == 2) {
+          return _currentUser != null
+              ? AnnualResetView(superAdmin: _currentUser!)
+              : const SizedBox.shrink();
+        }
+        return _buildSuperAdminAkunTab();
       case UserRole.guru:
         return StreamBuilder<bool>(
           stream: _firestoreService
@@ -1488,6 +1496,186 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             )
           : null,
+    );
+  }
+
+  Future<void> _sendAdminPasswordReset() async {
+    final email = _currentUser?.email.trim() ?? '';
+    if (email.isEmpty) {
+      AppTheme.showSnackbar(
+        context,
+        'Email akun tidak ditemukan.',
+        isError: true,
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Reset Password Admin',
+          style: TextStyle(
+            color: AppTheme.textPrimary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          'Link verifikasi reset password akan dikirim ke email:\n$email\n\nLanjutkan?',
+          style: const TextStyle(
+            color: AppTheme.textSecondary,
+            fontSize: 13.5,
+            height: 1.45,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Kirim Link'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await _authService.sendPasswordReset(email: email);
+      if (!mounted) return;
+      AppTheme.showSnackbar(
+        context,
+        'Link reset password dikirim ke $email. Cek inbox atau folder spam.',
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final msg = e.code == 'too-many-requests'
+          ? 'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.'
+          : 'Gagal mengirim link reset password (${e.code}).';
+      AppTheme.showSnackbar(context, msg, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      AppTheme.showSnackbar(
+        context,
+        'Gagal mengirim link reset password.',
+        isError: true,
+      );
+    }
+  }
+
+  Widget _buildSuperAdminAkunTab() {
+    final user = _currentUser;
+    if (user == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppTheme.primary),
+      );
+    }
+
+    final initials = user.name.trim().isEmpty
+        ? 'SA'
+        : user.name
+            .trim()
+            .split(RegExp(r'\s+'))
+            .take(2)
+            .map((p) => p[0].toUpperCase())
+            .join();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: [
+        ModernHeroBanner(
+          leading: Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35),
+                width: 1.5,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initials,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          title: user.name.isEmpty ? 'Super Admin' : user.name,
+          subtitle: user.email,
+          badge: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Text(
+              'Super Admin · Aktif',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: AppTheme.cardDecoration(radius: 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ModernSectionHeader(title: 'Informasi Akun'),
+              const SizedBox(height: 14),
+              _accountRow(
+                  Icons.admin_panel_settings_outlined, 'Peran', 'Super Admin'),
+              _accountRow(Icons.email_outlined, 'Email', user.email),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: AppTheme.cardDecoration(radius: 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ModernSectionHeader(title: 'Keamanan & Lupa Password'),
+              const SizedBox(height: 10),
+              const Text(
+                'Ingin mengubah atau lupa password akun Super Admin? Sistem akan mengirim link verifikasi reset password ke email terdaftar.',
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _sendAdminPasswordReset,
+                  icon: const Icon(Icons.lock_reset_rounded, size: 19),
+                  label: const Text('Kirim Link Reset Password'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
