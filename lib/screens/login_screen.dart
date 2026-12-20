@@ -74,10 +74,11 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Masukkan email terdaftar untuk mengirim link reset password.',
+                'Masukkan email terdaftar (Siswa, Guru, atau Super Admin) untuk mengirim link verifikasi reset password.',
                 style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
+                  height: 1.4,
                 ),
               ),
               const SizedBox(height: 16),
@@ -149,12 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showMessage(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? AppTheme.sosRed : AppTheme.safeGreen,
-      ),
-    );
+    AppTheme.showSnackbar(context, message, isError: isError);
   }
 
   String _mapAuthError(String code) {
