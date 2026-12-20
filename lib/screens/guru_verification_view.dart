@@ -5,7 +5,7 @@ import '../models/verification_log_model.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
 
-/// Allows Super Admin to verify or reject Guru accounts and view audit history.
+/// Modern Super Admin view for verifying/rejecting Guru accounts + audit history.
 class GuruVerificationView extends StatefulWidget {
   final UserModel superAdmin;
 
@@ -21,6 +21,7 @@ class GuruVerificationView extends StatefulWidget {
 class _GuruVerificationViewState extends State<GuruVerificationView> {
   final _firestoreService = FirestoreService();
   bool _showHistory = false;
+  String _filter = 'all'; // all, pending, verified, rejected
 
   Future<void> _handleAction(UserModel guru, String action) async {
     String note = '';
@@ -81,25 +82,19 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
         note: note,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            action == VerificationAction.verified
-                ? 'Akun Guru ${guru.name} diverifikasi oleh ${widget.superAdmin.name}.'
-                : 'Akun Guru ${guru.name} ditolak oleh ${widget.superAdmin.name}.',
-          ),
-          backgroundColor: action == VerificationAction.verified
-              ? AppTheme.safeGreen
-              : AppTheme.sosRed,
-        ),
+      AppTheme.showSnackbar(
+        context,
+        action == VerificationAction.verified
+            ? 'Akun Guru ${guru.name} berhasil diverifikasi.'
+            : 'Akun Guru ${guru.name} ditolak.',
+        isError: action != VerificationAction.verified,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal memperbarui verifikasi guru: $e'),
-          backgroundColor: AppTheme.sosRed,
-        ),
+      AppTheme.showSnackbar(
+        context,
+        'Gagal memperbarui verifikasi guru: $e',
+        isError: true,
       );
     }
   }
@@ -109,25 +104,34 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: _SubTabBtn(
-                  label: 'Daftar Guru',
-                  selected: !_showHistory,
-                  onTap: () => setState(() => _showHistory = false),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppTheme.primarySoft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SegmentBtn(
+                    label: 'Daftar Guru',
+                    icon: Icons.badge_outlined,
+                    selected: !_showHistory,
+                    onTap: () => setState(() => _showHistory = false),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SubTabBtn(
-                  label: 'History Verifikasi',
-                  selected: _showHistory,
-                  onTap: () => setState(() => _showHistory = true),
+                Expanded(
+                  child: _SegmentBtn(
+                    label: 'History Verifikasi',
+                    icon: Icons.history_rounded,
+                    selected: _showHistory,
+                    onTap: () => setState(() => _showHistory = true),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -156,170 +160,269 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
         }
 
         final gurus = snapshot.data ?? [];
-        if (gurus.isEmpty) {
-          return const Center(
-            child: Text(
-              'Belum ada akun guru terdaftar.',
-              style: TextStyle(color: AppTheme.textSecondary),
-            ),
-          );
-        }
+        final pendingCount = gurus
+            .where((g) => g.verificationStatus == VerificationAction.pending)
+            .length;
+        final verifiedCount = gurus
+            .where((g) => g.verificationStatus == VerificationAction.verified)
+            .length;
+        final rejectedCount = gurus
+            .where((g) => g.verificationStatus == VerificationAction.rejected)
+            .length;
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: gurus.length,
-          itemBuilder: (context, index) {
-            final guru = gurus[index];
-            final status = guru.verificationStatus;
-            final isVerified = status == VerificationAction.verified;
-            final isRejected = status == VerificationAction.rejected;
+        final filtered = _filter == 'all'
+            ? gurus
+            : gurus.where((g) => g.verificationStatus == _filter).toList();
 
-            final badgeColor = isVerified
-                ? AppTheme.safeGreen
-                : (isRejected ? AppTheme.sosRed : Colors.orange.shade800);
-            final badgeText = isVerified
-                ? 'Terverifikasi'
-                : (isRejected ? 'Ditolak' : 'Belum Verifikasi');
-
-            final timeText = guru.verifiedAt == null
-                ? ''
-                : ' · ${DateFormat('dd MMM yyyy, HH:mm').format(guru.verifiedAt!.toLocal())}';
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isVerified
-                      ? AppTheme.safeGreen.withValues(alpha: 0.35)
-                      : (isRejected
-                          ? AppTheme.sosRed.withValues(alpha: 0.35)
-                          : AppTheme.border),
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniStat(
+                    label: 'Menunggu',
+                    value: '$pendingCount',
+                    color: Colors.orange.shade800,
+                    selected: _filter == VerificationAction.pending,
+                    onTap: () => setState(() => _filter =
+                        _filter == VerificationAction.pending
+                            ? 'all'
+                            : VerificationAction.pending),
+                  ),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _MiniStat(
+                    label: 'Terverifikasi',
+                    value: '$verifiedCount',
+                    color: AppTheme.safeGreen,
+                    selected: _filter == VerificationAction.verified,
+                    onTap: () => setState(() => _filter =
+                        _filter == VerificationAction.verified
+                            ? 'all'
+                            : VerificationAction.verified),
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          guru.name,
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: badgeColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          badgeText,
-                          style: TextStyle(
-                            color: badgeColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _MiniStat(
+                    label: 'Ditolak',
+                    value: '$rejectedCount',
+                    color: AppTheme.sosRed,
+                    selected: _filter == VerificationAction.rejected,
+                    onTap: () => setState(() => _filter =
+                        _filter == VerificationAction.rejected
+                            ? 'all'
+                            : VerificationAction.rejected),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    guru.email,
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                  if (guru.verifiedByName.isNotEmpty) ...[
-                    const SizedBox(height: 6),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (filtered.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.border),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.verified_user_outlined,
+                        size: 40, color: AppTheme.textSecondary),
+                    const SizedBox(height: 10),
                     Text(
-                      '${isRejected ? 'Ditolak' : 'Diverifikasi'} oleh ${guru.verifiedByName}$timeText',
-                      style: TextStyle(
-                        color: badgeColor,
-                        fontSize: 11,
+                      gurus.isEmpty
+                          ? 'Belum ada akun guru terdaftar.'
+                          : 'Tidak ada guru pada filter ini.',
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  _detailRow(
-                    'Sekolah',
-                    guru.schoolName.isEmpty ? '-' : guru.schoolName,
-                  ),
-                  _detailRow(
-                    'No. Telp',
-                    guru.phone.isEmpty ? '-' : guru.phone,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: isVerified
-                              ? null
-                              : () => _handleAction(
-                                  guru, VerificationAction.verified),
-                          icon: const Icon(Icons.verified_outlined, size: 17),
-                          label: const Text(
-                            'Verifikasi',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: isRejected
-                              ? null
-                              : () => _handleAction(
-                                  guru, VerificationAction.rejected),
-                          icon: const Icon(Icons.close_rounded, size: 17),
-                          label: const Text(
-                            'Reject',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.sosRed,
-                            side: BorderSide(
-                              color: AppTheme.sosRed.withValues(alpha: 0.5),
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
+                ),
+              )
+            else
+              ...filtered.map((guru) {
+                final status = guru.verificationStatus;
+                final isVerified = status == VerificationAction.verified;
+                final isRejected = status == VerificationAction.rejected;
+
+                final badgeColor = isVerified
+                    ? AppTheme.safeGreen
+                    : (isRejected ? AppTheme.sosRed : Colors.orange.shade800);
+                final badgeText = isVerified
+                    ? 'Terverifikasi'
+                    : (isRejected ? 'Ditolak' : 'Menunggu');
+
+                final initials = guru.name.trim().isEmpty
+                    ? 'G'
+                    : guru.name.trim()[0].toUpperCase();
+                final timeText = guru.verifiedAt == null
+                    ? ''
+                    : ' · ${DateFormat('dd MMM yyyy, HH:mm').format(guru.verifiedAt!.toLocal())}';
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppTheme.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primary.withValues(alpha: 0.04),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                ],
-              ),
-            );
-          },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: AppTheme.primarySoft,
+                            child: Text(
+                              initials,
+                              style: const TextStyle(
+                                color: AppTheme.primary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  guru.name,
+                                  style: const TextStyle(
+                                    color: AppTheme.textPrimary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  guru.email,
+                                  style: const TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: badgeColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              badgeText,
+                              style: TextStyle(
+                                color: badgeColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.background,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            _infoRow(Icons.apartment_rounded, 'Sekolah',
+                                guru.schoolName.isEmpty ? '-' : guru.schoolName),
+                            const SizedBox(height: 4),
+                            _infoRow(Icons.phone_outlined, 'No. Telp',
+                                guru.phone.isEmpty ? '-' : guru.phone),
+                            if (guru.verifiedByName.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              _infoRow(
+                                Icons.verified_outlined,
+                                isRejected ? 'Ditolak' : 'Oleh',
+                                '${guru.verifiedByName}$timeText',
+                                valueColor: badgeColor,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: isVerified
+                                  ? null
+                                  : () => _handleAction(
+                                      guru, VerificationAction.verified),
+                              icon: const Icon(Icons.check_rounded, size: 17),
+                              label: const Text(
+                                'Verifikasi',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primary,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 11),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: isRejected
+                                  ? null
+                                  : () => _handleAction(
+                                      guru, VerificationAction.rejected),
+                              icon: const Icon(Icons.close_rounded, size: 17),
+                              label: const Text(
+                                'Reject',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.sosRed,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 11),
+                                side: BorderSide(
+                                  color: AppTheme.sosRed.withValues(alpha: 0.45),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
         );
       },
     );
@@ -354,7 +457,7 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
         }
 
         return ListView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           itemCount: logs.length,
           itemBuilder: (context, index) {
             final log = logs[index];
@@ -368,68 +471,83 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppTheme.border),
               ),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      isVerified
+                          ? Icons.verified_rounded
+                          : Icons.cancel_rounded,
+                      color: color,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                log.studentName,
+                                style: const TextStyle(
+                                  color: AppTheme.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              dateStr,
+                              style: const TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
                         ),
-                        child: Text(
-                          isVerified ? 'DIVERIFIKASI' : 'DITOLAK',
+                        if (log.schoolName.isNotEmpty)
+                          Text(
+                            log.schoolName,
+                            style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${isVerified ? 'Diverifikasi' : 'Ditolak'} oleh ${log.guruName}',
                           style: TextStyle(
                             color: color,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        dateStr,
-                        style: const TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Guru: ${log.studentName}${log.schoolName.isEmpty ? '' : ' (${log.schoolName})'}',
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                        if (log.note.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            'Catatan: ${log.note}',
+                            style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${isVerified ? 'Diverifikasi' : 'Ditolak'} oleh: ${log.guruName}',
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (log.note.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Catatan: ${log.note}',
-                      style: const TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             );
@@ -439,44 +557,45 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
     );
   }
 
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 3),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 72,
-            child: Text(
-              '$label:',
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 12,
-              ),
+  Widget _infoRow(
+    IconData icon,
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: AppTheme.primary),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: valueColor ?? AppTheme.textPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _SubTabBtn extends StatelessWidget {
+class _SegmentBtn extends StatelessWidget {
   final String label;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
-  const _SubTabBtn({
+  const _SegmentBtn({
     required this.label,
+    required this.icon,
     required this.selected,
     required this.onTap,
   });
@@ -486,23 +605,87 @@ class _SubTabBtn extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.primary : AppTheme.surface,
+          color: selected ? AppTheme.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? AppTheme.primary : AppTheme.border,
-          ),
         ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : AppTheme.primary,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected ? Colors.white : AppTheme.primary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : AppTheme.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _MiniStat({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.12) : AppTheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? color : AppTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );

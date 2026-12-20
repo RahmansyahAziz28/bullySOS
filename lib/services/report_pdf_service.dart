@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -99,7 +100,7 @@ class ReportPdfService {
     final tempFile = File('${tempDir.path}/$fileName');
     await tempFile.writeAsBytes(bytes, flush: true);
 
-    if (Platform.isAndroid) {
+    if (!kIsWeb && Platform.isAndroid) {
       try {
         final savedPath = await _storageChannel.invokeMethod<String>(
           'savePdfToDownloads',

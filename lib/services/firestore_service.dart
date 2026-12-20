@@ -211,6 +211,23 @@ class FirestoreService {
     });
   }
 
+  /// Stream UIDs of rejected students in [schoolName] so Guru views can exclude them.
+  Stream<Set<String>> streamRejectedStudentUids(String schoolName) {
+    final target = schoolName.trim().toLowerCase();
+    if (target.isEmpty) return Stream.value(const <String>{});
+    return _users.where('role', isEqualTo: UserRole.siswa).snapshots().map(
+      (snapshot) {
+        return snapshot.docs
+            .map((doc) => UserModel.fromMap(doc.data()))
+            .where((u) =>
+                u.schoolName.trim().toLowerCase() == target &&
+                u.verificationStatus == VerificationAction.rejected)
+            .map((u) => u.uid)
+            .toSet();
+      },
+    );
+  }
+
   /// Update user's school name (resets teacher verification only for students)
   Future<void> updateUserSchool(
     String uid,
