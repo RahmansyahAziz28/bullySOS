@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
-/// Records audio while SOS is active and saves the result to Download/SafeAlert.
+/// Records audio while SOS is active and saves the result to Download/SYLVA.
 class AudioRecorderService {
   static const MethodChannel _storageChannel =
       MethodChannel('id.safealert.bullyfy/storage');
@@ -61,7 +61,7 @@ class AudioRecorderService {
 
       if (tempPath == null || fileName == null) return tempPath;
 
-      if (Platform.isAndroid) {
+      if (!kIsWeb && Platform.isAndroid) {
         try {
           final savedPath = await _storageChannel.invokeMethod<String>(
             'saveRecordingToDownloads',

@@ -16,7 +16,7 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"/>
     <application
-        android:label="SafeAlert"
+        android:label="SYLVA"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

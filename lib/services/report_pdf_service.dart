@@ -8,7 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../models/bully_report_model.dart';
 
-/// Generates a formatted PDF document for a bully report and saves it to Download/SafeAlert.
+/// Generates a formatted PDF document for a bully report and saves it to Download/SYLVA.
 class ReportPdfService {
   static const MethodChannel _storageChannel =
       MethodChannel('id.safealert.bullyfy/storage');
@@ -36,11 +36,19 @@ class ReportPdfService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      'LAPORAN BULLYING - SAFEALERT',
+                      'LAPORAN BULLYING - SYLVA',
                       style: pw.TextStyle(
                         color: PdfColors.white,
                         fontSize: 16,
                         fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'System for Linking Violence and Abuse',
+                      style: const pw.TextStyle(
+                        color: PdfColors.white,
+                        fontSize: 9,
                       ),
                     ),
                     pw.SizedBox(height: 4),

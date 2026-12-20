@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'firebase_options.dart';
 import 'screens/home_screen.dart';
@@ -22,23 +23,27 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Register background FCM handler (must be top-level function)
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  String? initialSessionId;
 
-  // Set up notification handlers and channels before background service starts
-  await NotificationHandler.initialize(
-    onNotificationTap: (sessionId) {
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(builder: (_) => MapScreen(sessionId: sessionId)),
-      );
-    },
-  );
+  if (!kIsWeb) {
+    // Register background FCM handler (must be top-level function)
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-  // Initialize background service
-  await LocationService.initializeBackgroundService();
+    // Set up notification handlers and channels before background service starts
+    await NotificationHandler.initialize(
+      onNotificationTap: (sessionId) {
+        navigatorKey.currentState?.push(
+          MaterialPageRoute(builder: (_) => MapScreen(sessionId: sessionId)),
+        );
+      },
+    );
 
-  // Handle notification-opened app (terminated state)
-  final initialSessionId = await NotificationHandler.getInitialSessionId();
+    // Initialize background service
+    await LocationService.initializeBackgroundService();
+
+    // Handle notification-opened app (terminated state)
+    initialSessionId = await NotificationHandler.getInitialSessionId();
+  }
 
   runApp(SafeAlertApp(initialSessionId: initialSessionId));
 }
@@ -51,7 +56,7 @@ class SafeAlertApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SafeAlert',
+      title: 'SYLVA',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -165,7 +170,7 @@ class _AppRootState extends State<_AppRoot> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Aplikasi SafeAlert mewajibkan izin notifikasi untuk menerima peringatan darurat SOS. Pilih "Selalu Izinkan" / "Izinkan" pada dialog izin.',
+                  'Aplikasi SYLVA mewajibkan izin notifikasi untuk menerima peringatan darurat SOS. Pilih "Selalu Izinkan" / "Izinkan" pada dialog izin.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppTheme.textSecondary,
@@ -207,19 +212,23 @@ class _AppRootState extends State<_AppRoot> with WidgetsBindingObserver {
         final user = snapshot.data ?? FirebaseAuth.instance.currentUser;
 
         if (snapshot.connectionState == ConnectionState.waiting && user == null) {
-          return const Scaffold(
+          return Scaffold(
             backgroundColor: AppTheme.background,
             body: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.shield_rounded,
-                    color: AppTheme.primary,
-                    size: 56,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset(
+                      'assets/images/logoApp.png',
+                      width: 72,
+                      height: 72,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                  SizedBox(height: 20),
-                  CircularProgressIndicator(
+                  const SizedBox(height: 20),
+                  const CircularProgressIndicator(
                     color: AppTheme.primary,
                     strokeWidth: 2,
                   ),

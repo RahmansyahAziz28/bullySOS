@@ -1,11 +1,11 @@
 {
-    "name": "bullyfy",
-    "short_name": "bullyfy",
+    "name": "SYLVA - System for Linking Violence and Abuse",
+    "short_name": "SYLVA",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "System for Linking Violence and Abuse",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

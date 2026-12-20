@@ -10,6 +10,7 @@ class FcmService {
 
   /// Get the current device FCM token
   Future<String?> getToken() async {
+    if (kIsWeb) return null;
     try {
       final token = await _messaging.getToken();
       debugPrint('[FCM] Token: $token');
@@ -22,6 +23,7 @@ class FcmService {
 
   /// Listen for token refresh and update Firestore
   void listenForTokenRefresh(String uid) {
+    if (kIsWeb) return;
     _messaging.onTokenRefresh.listen((newToken) async {
       debugPrint('[FCM] Token refreshed: $newToken');
       try {

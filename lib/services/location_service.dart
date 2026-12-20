@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -54,6 +55,7 @@ class LocationService {
 
   /// Initialize background service (call once at app startup)
   static Future<void> initializeBackgroundService() async {
+    if (kIsWeb) return;
     final service = FlutterBackgroundService();
 
     await service.configure(
@@ -62,7 +64,7 @@ class LocationService {
         autoStart: false,
         isForegroundMode: true,
         notificationChannelId: 'safealert_location',
-        initialNotificationTitle: 'SafeAlert',
+        initialNotificationTitle: 'SYLVA',
         initialNotificationContent: 'SOS Active – Sharing location...',
         foregroundServiceNotificationId: 888,
       ),
@@ -89,10 +91,12 @@ class LocationService {
       }
     });
 
-    // Start background service
-    final service = FlutterBackgroundService();
-    await service.startService();
-    service.invoke('startTracking', {'sessionId': sessionId});
+    // Start background service (mobile only)
+    if (!kIsWeb) {
+      final service = FlutterBackgroundService();
+      await service.startService();
+      service.invoke('startTracking', {'sessionId': sessionId});
+    }
   }
 
   /// Start background SOS alert monitor for Guru so alerts still arrive when app is closed
@@ -100,6 +104,7 @@ class LocationService {
     String guruUid, {
     String schoolName = '',
   }) async {
+    if (kIsWeb) return;
     try {
       final service = FlutterBackgroundService();
       final isRunning = await service.isRunning();
@@ -121,9 +126,11 @@ class LocationService {
     _locationTimer?.cancel();
     _locationTimer = null;
 
-    final service = FlutterBackgroundService();
-    service.invoke('stopTracking');
-    service.invoke('stopSelf');
+    if (!kIsWeb) {
+      final service = FlutterBackgroundService();
+      service.invoke('stopTracking');
+      service.invoke('stopSelf');
+    }
   }
 }
   
@@ -160,7 +167,7 @@ void onBackgroundServiceStart(ServiceInstance service) async {
 
     if (service is AndroidServiceInstance) {
       service.setForegroundNotificationInfo(
-        title: 'SafeAlert (Guru)',
+        title: 'SYLVA (Guru)',
         content: 'Memantau sinyal SOS siswa secara aktif',
       );
     }

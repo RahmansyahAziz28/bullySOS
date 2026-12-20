@@ -1,4 +1,5 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -95,6 +96,7 @@ class NotificationHandler {
     String title = '🚨 SOS Alert!',
     required String body,
   }) async {
+    if (kIsWeb) return;
     await _localNotifications.show(
       id: sessionId.hashCode,
       title: title,
@@ -126,6 +128,7 @@ class NotificationHandler {
 
   /// Set up handler for notification tap when app was in background (not killed)
   static void onMessageOpenedApp(void Function(String sessionId) callback) {
+    if (kIsWeb) return;
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       final sessionId = message.data['sessionId'];
       if (sessionId != null && (sessionId as String).isNotEmpty) {

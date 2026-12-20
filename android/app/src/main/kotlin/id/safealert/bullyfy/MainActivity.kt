@@ -12,7 +12,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val STORAGE_CHANNEL = "id.safealert.bullyfy/storage"
-        private const val RECORDINGS_FOLDER = "SafeAlert"
+        private const val RECORDINGS_FOLDER = "SYLVA"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

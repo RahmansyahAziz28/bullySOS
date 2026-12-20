@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/sos_session_model.dart';
 import '../services/firestore_service.dart';
+import '../services/permission_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/distance_helper.dart';
 import '../widgets/location_preview.dart';
@@ -53,16 +54,21 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Future<void> _getResponderLocation() async {
+  Future<void> _getResponderLocation({bool interactive = false}) async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) return;
+      if (interactive) {
+        final ready = await PermissionService.ensureLocationReady(context);
+        if (!ready || !mounted) return;
+      } else {
+        if (!await Geolocator.isLocationServiceEnabled()) return;
 
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) return;
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+          if (permission == LocationPermission.denied) return;
+        }
+        if (permission == LocationPermission.deniedForever) return;
       }
-      if (permission == LocationPermission.deniedForever) return;
 
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -168,7 +174,7 @@ class _MapScreenState extends State<MapScreen> {
             tooltip: 'Refresh jarak',
             icon:
                 const Icon(Icons.my_location_rounded, color: AppTheme.primary),
-            onPressed: _getResponderLocation,
+            onPressed: () => _getResponderLocation(interactive: true),
           ),
         ],
       ),
