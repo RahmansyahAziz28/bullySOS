@@ -94,8 +94,10 @@ class _MapScreenState extends State<MapScreen> {
       }
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open Google Maps')),
+      AppTheme.showSnackbar(
+        context,
+        'Tidak dapat membuka Google Maps.',
+        isError: true,
       );
     }
   }
@@ -143,27 +145,36 @@ class _MapScreenState extends State<MapScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.background,
+        backgroundColor: AppTheme.surface,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
         centerTitle: true,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            height: 1,
+            color: AppTheme.border.withValues(alpha: 0.75),
+          ),
+        ),
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
-                color: AppTheme.sosRed,
+              decoration: BoxDecoration(
+                color: (session?.isActive ?? true)
+                    ? AppTheme.sosRed
+                    : AppTheme.textSecondary,
                 shape: BoxShape.circle,
               ),
             ),
             const SizedBox(width: 8),
             Text(
-              session?.victimName ?? 'Loading...',
+              session?.victimName ?? 'Memuat...',
               style: const TextStyle(
                 color: AppTheme.textPrimary,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 fontSize: 16,
               ),
             ),
@@ -171,7 +182,7 @@ class _MapScreenState extends State<MapScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh jarak',
+            tooltip: 'Perbarui jarak',
             icon:
                 const Icon(Icons.my_location_rounded, color: AppTheme.primary),
             onPressed: () => _getResponderLocation(interactive: true),
@@ -183,29 +194,31 @@ class _MapScreenState extends State<MapScreen> {
               child: CircularProgressIndicator(color: AppTheme.primary),
             )
           : ListView(
-              padding: const EdgeInsets.only(top: 8, bottom: 16),
+              padding: const EdgeInsets.only(top: 14, bottom: 24),
               children: [
                 if (!session.isActive)
                   Container(
-                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                          color: Colors.orange.withValues(alpha: 0.6)),
+                        horizontal: 16, vertical: 13),
+                    decoration: AppTheme.cardDecoration(
+                      radius: 16,
+                      borderColor:
+                          AppTheme.warningAmber.withValues(alpha: 0.45),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.info_outline,
-                            color: Colors.orange, size: 18),
+                        Icon(Icons.info_outline_rounded,
+                            color: AppTheme.warningAmber, size: 19),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Sinyal SOS ini telah dibatalkan oleh pengirim.',
+                            'Sinyal SOS ini telah dihentikan oleh pengirim.',
                             style: TextStyle(
-                                color: AppTheme.textPrimary, fontSize: 13),
+                              color: AppTheme.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -216,9 +229,10 @@ class _MapScreenState extends State<MapScreen> {
                   child: LocationPreview(
                     latitude: session.latitude,
                     longitude: session.longitude,
-                    title: session.isActive ? 'Live location' : 'Last location',
+                    title:
+                        session.isActive ? 'Lokasi Langsung' : 'Lokasi Terakhir',
                     subtitle:
-                        '${session.latitude.toStringAsFixed(5)}, ${session.longitude.toStringAsFixed(5)} · Tap to open in Google Maps',
+                        '${session.latitude.toStringAsFixed(5)}, ${session.longitude.toStringAsFixed(5)} · Ketuk untuk buka Google Maps',
                     onTap: _openInMaps,
                   ),
                 ),

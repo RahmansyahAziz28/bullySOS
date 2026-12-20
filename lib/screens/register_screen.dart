@@ -4,6 +4,7 @@ import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/validators.dart';
+import '../widgets/modern_ui.dart';
 import 'home_screen.dart';
 import 'verify_email_screen.dart';
 
@@ -137,7 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.background,
+        backgroundColor: AppTheme.surface,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded,
@@ -145,199 +146,242 @@ class _RegisterScreenState extends State<RegisterScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text(
-          'Daftar Akun',
+          'Daftar Akun SYLVA',
           style: TextStyle(
             color: AppTheme.textPrimary,
             fontWeight: FontWeight.w800,
+            fontSize: 17,
           ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: AppTheme.border.withValues(alpha: 0.7)),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Gunakan email @guru.*.belajar.id untuk mendaftar sebagai Guru.',
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 13,
-                        ),
+                ModernHeroBanner(
+                  icon: isGuru
+                      ? Icons.school_rounded
+                      : Icons.person_add_alt_1_rounded,
+                  title: isGuru ? 'Pendaftaran Guru' : 'Pendaftaran Siswa',
+                  subtitle:
+                      'Gunakan email @guru.*.belajar.id agar otomatis terdaftar sebagai Guru.',
+                  badge: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      isGuru ? 'ROLE TERDETEKSI: GURU' : 'ROLE TERDETEKSI: SISWA',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 18),
-                TextFormField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: Validators.validateEmail,
-                  decoration: AppTheme.inputDecoration(
-                    label: 'Email',
-                    icon: Icons.email_outlined,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                StreamBuilder<List<Map<String, dynamic>>>(
-                  stream: _firestoreService.streamSchools(),
-                  builder: (context, snapshot) {
-                    final schools = (snapshot.data ?? [])
-                        .map((s) => s['name'] as String? ?? '')
-                        .where((n) => n.isNotEmpty)
-                        .toList();
-
-                    if (_selectedSchool != null &&
-                        !schools.contains(_selectedSchool)) {
-                      _selectedSchool = null;
-                    }
-
-                    return DropdownButtonFormField<String>(
-                      initialValue: _selectedSchool,
-                      isExpanded: true,
-                      decoration: AppTheme.inputDecoration(
-                        label: schools.isEmpty
-                            ? 'Belum ada sekolah (hubungi Super Admin)'
-                            : 'Pilih Sekolah',
-                        icon: Icons.apartment_rounded,
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: AppTheme.cardDecoration(radius: 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const ModernSectionHeader(title: 'Akun & Sekolah'),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: AppTheme.textPrimary),
+                        validator: Validators.validateEmail,
+                        decoration: AppTheme.inputDecoration(
+                          label: 'Email',
+                          icon: Icons.email_outlined,
+                        ),
                       ),
-                      items: schools
-                          .map(
-                            (name) => DropdownMenuItem(
-                              value: name,
-                              child: Text(
-                                name,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: AppTheme.textPrimary),
-                              ),
+                      const SizedBox(height: 14),
+                      StreamBuilder<List<Map<String, dynamic>>>(
+                        stream: _firestoreService.streamSchools(),
+                        builder: (context, snapshot) {
+                          final schools = (snapshot.data ?? [])
+                              .map((s) => s['name'] as String? ?? '')
+                              .where((n) => n.isNotEmpty)
+                              .toList();
+
+                          if (_selectedSchool != null &&
+                              !schools.contains(_selectedSchool)) {
+                            _selectedSchool = null;
+                          }
+
+                          return DropdownButtonFormField<String>(
+                            initialValue: _selectedSchool,
+                            isExpanded: true,
+                            decoration: AppTheme.inputDecoration(
+                              label: schools.isEmpty
+                                  ? 'Belum ada sekolah (hubungi Super Admin)'
+                                  : 'Pilih Sekolah',
+                              icon: Icons.apartment_rounded,
                             ),
-                          )
-                          .toList(),
-                      onChanged: schools.isEmpty
-                          ? null
-                          : (val) => setState(() => _selectedSchool = val),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? 'Pilih sekolah' : null,
-                    );
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _nameCtrl,
-                  style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: (v) => Validators.validateName(
-                    v,
-                    label: isSiswa ? 'nama siswa' : 'nama guru',
-                  ),
-                  decoration: AppTheme.inputDecoration(
-                    label: isSiswa ? 'Nama Siswa' : 'Nama Guru',
-                    icon: Icons.person_outline_rounded,
-                  ),
-                ),
-                if (isSiswa) ...[
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _classCtrl,
-                    style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) => Validators.validateRequired(
-                      v,
-                      'Masukkan kelas',
-                      minLength: 2,
-                    ),
-                    decoration: AppTheme.inputDecoration(
-                      label: 'Kelas (cth: X IPA 1)',
-                      icon: Icons.class_outlined,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: (v) => Validators.validatePhone(
-                    v,
-                    emptyMessage: isSiswa
-                        ? 'Masukkan nomor telepon siswa'
-                        : 'Masukkan nomor telepon guru',
-                  ),
-                  decoration: AppTheme.inputDecoration(
-                    label: isSiswa
-                        ? 'No. Telepon Siswa'
-                        : 'No. Telepon Guru',
-                    icon: Icons.phone_android_rounded,
-                  ),
-                ),
-                if (isSiswa) ...[
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _parent1Ctrl,
-                    keyboardType: TextInputType.phone,
-                    style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) => Validators.validatePhone(
-                      v,
-                      emptyMessage: 'Masukkan nomor orang tua 1',
-                    ),
-                    decoration: AppTheme.inputDecoration(
-                      label: 'No. Telepon Orang Tua / Wali 1',
-                      icon: Icons.contact_phone_outlined,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _parent2Ctrl,
-                    keyboardType: TextInputType.phone,
-                    style: const TextStyle(color: AppTheme.textPrimary),
-                    validator: (v) {
-                      final base = Validators.validatePhone(
-                        v,
-                        emptyMessage: 'Masukkan nomor orang tua 2',
-                      );
-                      if (base != null) return base;
-                      if (Validators.normalizePhone(_parent1Ctrl.text) ==
-                          Validators.normalizePhone(v ?? '')) {
-                        return 'No. Wali 2 tidak boleh sama dengan No. Wali 1';
-                      }
-                      return null;
-                    },
-                    decoration: AppTheme.inputDecoration(
-                      label: 'No. Telepon Orang Tua / Wali 2',
-                      icon: Icons.contact_phone_outlined,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _passwordCtrl,
-                  obscureText: !_passwordVisible,
-                  style: const TextStyle(color: AppTheme.textPrimary),
-                  validator: Validators.validatePassword,
-                  decoration: AppTheme.inputDecoration(
-                    label: 'Password',
-                    icon: Icons.lock_outline_rounded,
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _passwordVisible
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: AppTheme.textSecondary,
-                        size: 20,
+                            items: schools
+                                .map(
+                                  (name) => DropdownMenuItem(
+                                    value: name,
+                                    child: Text(
+                                      name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: AppTheme.textPrimary),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: schools.isEmpty
+                                ? null
+                                : (val) =>
+                                    setState(() => _selectedSchool = val),
+                            validator: (v) =>
+                                (v == null || v.isEmpty) ? 'Pilih sekolah' : null,
+                          );
+                        },
                       ),
-                      onPressed: () =>
-                          setState(() => _passwordVisible = !_passwordVisible),
-                    ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _passwordCtrl,
+                        obscureText: !_passwordVisible,
+                        style: const TextStyle(color: AppTheme.textPrimary),
+                        validator: Validators.validatePassword,
+                        decoration: AppTheme.inputDecoration(
+                          label: 'Password',
+                          icon: Icons.lock_outline_rounded,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _passwordVisible
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: AppTheme.textSecondary,
+                              size: 20,
+                            ),
+                            onPressed: () => setState(
+                                () => _passwordVisible = !_passwordVisible),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: AppTheme.cardDecoration(radius: 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ModernSectionHeader(
+                        title: isSiswa ? 'Data Siswa & Wali' : 'Data Guru',
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _nameCtrl,
+                        style: const TextStyle(color: AppTheme.textPrimary),
+                        validator: (v) => Validators.validateName(
+                          v,
+                          label: isSiswa ? 'nama siswa' : 'nama guru',
+                        ),
+                        decoration: AppTheme.inputDecoration(
+                          label: isSiswa ? 'Nama Siswa' : 'Nama Guru',
+                          icon: Icons.person_outline_rounded,
+                        ),
+                      ),
+                      if (isSiswa) ...[
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _classCtrl,
+                          style: const TextStyle(color: AppTheme.textPrimary),
+                          validator: (v) => Validators.validateRequired(
+                            v,
+                            'Masukkan kelas',
+                            minLength: 2,
+                          ),
+                          decoration: AppTheme.inputDecoration(
+                            label: 'Kelas (cth: X IPA 1)',
+                            icon: Icons.class_outlined,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(color: AppTheme.textPrimary),
+                        validator: (v) => Validators.validatePhone(
+                          v,
+                          emptyMessage: isSiswa
+                              ? 'Masukkan nomor telepon siswa'
+                              : 'Masukkan nomor telepon guru',
+                        ),
+                        decoration: AppTheme.inputDecoration(
+                          label: isSiswa
+                              ? 'No. Telepon Siswa'
+                              : 'No. Telepon Guru',
+                          icon: Icons.phone_android_rounded,
+                        ),
+                      ),
+                      if (isSiswa) ...[
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _parent1Ctrl,
+                          keyboardType: TextInputType.phone,
+                          style: const TextStyle(color: AppTheme.textPrimary),
+                          validator: (v) => Validators.validatePhone(
+                            v,
+                            emptyMessage: 'Masukkan nomor orang tua 1',
+                          ),
+                          decoration: AppTheme.inputDecoration(
+                            label: 'No. Telepon Orang Tua / Wali 1',
+                            icon: Icons.contact_phone_outlined,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _parent2Ctrl,
+                          keyboardType: TextInputType.phone,
+                          style: const TextStyle(color: AppTheme.textPrimary),
+                          validator: (v) {
+                            final base = Validators.validatePhone(
+                              v,
+                              emptyMessage: 'Masukkan nomor orang tua 2',
+                            );
+                            if (base != null) return base;
+                            if (Validators.normalizePhone(_parent1Ctrl.text) ==
+                                Validators.normalizePhone(v ?? '')) {
+                              return 'No. Wali 2 tidak boleh sama dengan No. Wali 1';
+                            }
+                            return null;
+                          },
+                          decoration: AppTheme.inputDecoration(
+                            label: 'No. Telepon Orang Tua / Wali 2',
+                            icon: Icons.contact_phone_outlined,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -362,12 +406,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : Text(
-                            'Daftar',
-                            style: const TextStyle(
+                        : const Text(
+                            'Daftar Sekarang',
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
-                              letterSpacing: 0.5,
+                              letterSpacing: 0.4,
                             ),
                           ),
                   ),
@@ -390,7 +434,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         style: TextStyle(
                           color: AppTheme.primary,
                           fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),

@@ -14,6 +14,7 @@ import '../services/location_service.dart';
 import '../services/permission_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/notification_handler.dart';
+import '../widgets/modern_ui.dart';
 import '../widgets/sos_button.dart';
 import 'annual_reset_view.dart';
 import 'bully_report_view.dart';
@@ -47,6 +48,10 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _activeSosSessionId;
   bool _isLoading = false;
   int _navIndex = 0;
+  int _sosPage = 0;
+  static const int _sosPageSize = 10;
+  final _sosSearchCtrl = TextEditingController();
+  String _sosSearchQuery = '';
 
   StreamSubscription<UserModel?>? _userSub;
   StreamSubscription<List<SosSessionModel>>? _sosAlertSub;
@@ -65,6 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _userSub?.cancel();
     _sosAlertSub?.cancel();
+    _sosSearchCtrl.dispose();
     _audioRecorder.dispose();
     super.dispose();
   }
@@ -370,9 +376,16 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.background,
+        backgroundColor: AppTheme.surface,
         elevation: 0,
         titleSpacing: 16,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            height: 1,
+            color: AppTheme.border.withValues(alpha: 0.75),
+          ),
+        ),
         title: Row(
           children: [
             Container(
@@ -480,15 +493,25 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: _isLoadingUser
           ? null
           : Container(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AppTheme.border)),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                border: Border(
+                  top: BorderSide(color: AppTheme.border.withValues(alpha: 0.85)),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primaryDark.withValues(alpha: 0.06),
+                    blurRadius: 16,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
               ),
               child: NavigationBar(
                 selectedIndex: safeIndex,
                 backgroundColor: AppTheme.surface,
                 indicatorColor: AppTheme.primarySoft,
                 elevation: 0,
-                height: 68,
+                height: 70,
                 labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
                 onDestinationSelected: (i) => setState(() => _navIndex = i),
                 destinations: destinations,
@@ -631,44 +654,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildSiswaRejectedNotice() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: AppTheme.sosRed.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.block_rounded,
-                color: AppTheme.sosRed,
-                size: 36,
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Akun Anda Ditolak',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
+        padding: const EdgeInsets.all(20),
+        child: const ModernEmptyState(
+          icon: Icons.block_rounded,
+          accentColor: AppTheme.sosRed,
+          title: 'Akun Anda Ditolak',
+          subtitle:
               'Verifikasi data akun Anda ditolak oleh Guru. Anda tidak dapat meminta pertolongan SOS maupun mengirim laporan bullying.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -678,51 +670,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final isRejected = _currentUser?.verificationStatus == 'rejected';
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: (isRejected ? AppTheme.sosRed : Colors.orange)
-                    .withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isRejected
-                    ? Icons.cancel_outlined
-                    : Icons.hourglass_top_rounded,
-                color: isRejected ? AppTheme.sosRed : Colors.orange.shade800,
-                size: 36,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              isRejected
-                  ? 'Akun Guru Ditolak'
-                  : 'Menunggu Verifikasi Super Admin',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              isRejected
-                  ? 'Verifikasi akun guru Anda ditolak oleh Super Admin. Hubungi Super Admin untuk info lebih lanjut.'
-                  : 'Akun guru Anda sedang menunggu verifikasi dari Super Admin sebelum dapat menerima sinyal SOS atau memverifikasi siswa.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-          ],
+        padding: const EdgeInsets.all(20),
+        child: ModernEmptyState(
+          icon: isRejected
+              ? Icons.cancel_outlined
+              : Icons.hourglass_top_rounded,
+          accentColor: isRejected ? AppTheme.sosRed : AppTheme.warningAmber,
+          title: isRejected
+              ? 'Akun Guru Ditolak'
+              : 'Menunggu Verifikasi Super Admin',
+          subtitle: isRejected
+              ? 'Verifikasi akun guru Anda ditolak oleh Super Admin. Hubungi Super Admin untuk info lebih lanjut.'
+              : 'Akun guru Anda sedang menunggu verifikasi dari Super Admin sebelum dapat menerima sinyal SOS atau memverifikasi siswa.',
         ),
       ),
     );
@@ -732,94 +691,94 @@ class _HomeScreenState extends State<HomeScreen> {
     final school = _currentUser?.schoolName ?? '';
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: AppTheme.sosRed.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.domain_disabled_rounded,
-                color: AppTheme.sosRed,
-                size: 36,
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Sekolah Tidak Tersedia',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              isGuru
-                  ? 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan oleh Super Admin. Buka tab Akun untuk pindah sekolah agar dapat menerima sinyal SOS atau memverifikasi siswa.'
-                  : 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan. Buka tab Akun untuk mengganti sekolah agar dapat mengirim SOS atau laporan.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-          ],
+        padding: const EdgeInsets.all(20),
+        child: ModernEmptyState(
+          icon: Icons.domain_disabled_rounded,
+          accentColor: AppTheme.sosRed,
+          title: 'Sekolah Tidak Tersedia',
+          subtitle: isGuru
+              ? 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan oleh Super Admin. Buka tab Akun untuk pindah sekolah agar dapat menerima sinyal SOS atau memverifikasi siswa.'
+              : 'Sekolah "${school.isEmpty ? '-' : school}" sedang dinonaktifkan. Buka tab Akun untuk mengganti sekolah agar dapat mengirim SOS atau laporan.',
         ),
       ),
     );
   }
 
   Widget _buildSiswaBody() {
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
-        Expanded(
+        _buildGreeting(),
+        const SizedBox(height: 18),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+          decoration: AppTheme.cardDecoration(
+            radius: 26,
+            borderColor: _isSosActive
+                ? AppTheme.sosRed.withValues(alpha: 0.35)
+                : null,
+          ),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _buildGreeting(),
-              const SizedBox(height: 52),
               SosButton(
                 isActive: _isSosActive,
                 onDoubleTap: _isLoading ? () {} : _toggleSos,
               ),
-              const SizedBox(height: 36),
+              const SizedBox(height: 24),
               if (_isLoading)
-                const CircularProgressIndicator(
-                  color: AppTheme.primary,
-                  strokeWidth: 2,
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: CircularProgressIndicator(
+                    color: AppTheme.primary,
+                    strokeWidth: 2,
+                  ),
                 ),
-              if (_isSosActive && _isRecordingAudio)
+              if (_isSosActive && _isRecordingAudio) ...[
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD32F2F).withValues(alpha: 0.1),
+                    color: AppTheme.sosRed.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppTheme.sosRed.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.mic, color: Color(0xFFD32F2F), size: 16),
+                      Icon(Icons.mic_rounded,
+                          color: AppTheme.sosRed, size: 16),
                       SizedBox(width: 6),
                       Text(
                         'Merekam suara secara lokal...',
-                        style:
-                            TextStyle(color: Color(0xFFD32F2F), fontSize: 12),
+                        style: TextStyle(
+                          color: AppTheme.sosRed,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+              ],
+              Text(
+                _isSosActive
+                    ? 'Tekan 2x lagi untuk menghentikan sinyal SOS'
+                    : 'Tekan tombol SOS 2x secara cepat saat darurat',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ],
           ),
         ),
+        const SizedBox(height: 14),
         _buildStatusBar(),
       ],
     );
@@ -846,169 +805,352 @@ class _HomeScreenState extends State<HomeScreen> {
                             guruSchool.toLowerCase() &&
                         !rejectedUids.contains(s.victimUid))
                     .toList();
+            final activeCount = sessions.where((s) => s.isActive).length;
+            final q = _sosSearchQuery.trim().toLowerCase();
+            final filteredSessions = q.isEmpty
+                ? sessions
+                : sessions.where((s) {
+                    final dateStr = DateFormat('dd MMM yyyy, HH:mm:ss')
+                        .format(s.timestamp.toLocal())
+                        .toLowerCase();
+                    final statusStr = s.isActive ? 'aktif' : 'selesai';
+                    return s.victimName.toLowerCase().contains(q) ||
+                        s.victimClass.toLowerCase().contains(q) ||
+                        statusStr.contains(q) ||
+                        dateStr.contains(q);
+                  }).toList();
+            final totalPages =
+                (filteredSessions.length / _sosPageSize).ceil().clamp(1, 999999);
+            final safePage = _sosPage.clamp(0, totalPages - 1);
+            final startIndex = safePage * _sosPageSize;
+            final endIndex =
+                (startIndex + _sosPageSize).clamp(0, filteredSessions.length);
+            final pageSessions = filteredSessions.isEmpty
+                ? <SosSessionModel>[]
+                : filteredSessions.sublist(startIndex, endIndex);
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            // Hero Dashboard Banner for Guru
-           
-            const Text(
-              'Riwayat Sinyal SOS',
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (snapshot.connectionState == ConnectionState.waiting)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(
-                  child: CircularProgressIndicator(color: AppTheme.primary),
-                ),
-              )
-            else if (snapshot.hasError)
-              const Center(
-                child: Text(
-                  'Gagal memuat sinyal SOS.',
-                  style: TextStyle(color: AppTheme.sosRed),
-                ),
-              )
-            else if (sessions.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(28),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: const Column(
-                  children: [
-                    Icon(Icons.verified_user_outlined,
-                        size: 40, color: AppTheme.primary),
-                    SizedBox(height: 10),
-                    Text(
-                      'Belum ada riwayat sinyal SOS',
-                      style: TextStyle(
-                        color: AppTheme.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+              children: [
+                ModernHeroBanner(
+                  icon: activeCount > 0
+                      ? Icons.emergency_share_rounded
+                      : Icons.shield_outlined,
+                  colors: activeCount > 0
+                      ? const [Color(0xFFB71C1C), AppTheme.sosRed, Color(0xFFEF5350)]
+                      : null,
+                  title: 'Monitoring Sinyal SOS',
+                  subtitle: guruSchool.isEmpty
+                      ? 'Sekolah belum diatur'
+                      : guruSchool,
+                  bottom: Row(
+                    children: [
+                      _heroStatChip(
+                        icon: Icons.warning_amber_rounded,
+                        label: '$activeCount Aktif',
                       ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Notifikasi akan muncul otomatis saat siswa mengirim SOS.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ...sessions.map((s) {
-                final dateTimeStr = DateFormat('dd MMM yyyy, HH:mm:ss')
-                    .format(s.timestamp.toLocal());
-                final active = s.isActive;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: active
-                          ? AppTheme.sosRed.withValues(alpha: 0.45)
-                          : AppTheme.border,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.04),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                      const SizedBox(width: 8),
+                      _heroStatChip(
+                        icon: Icons.history_rounded,
+                        label: '${sessions.length} Total Riwayat',
                       ),
                     ],
                   ),
-                  child: ListTile(
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    onTap: () => _navigateToMap(s.sessionId),
-                    leading: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: active ? AppTheme.sosRed : AppTheme.primarySoft,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        active
-                            ? Icons.warning_rounded
-                            : Icons.history_rounded,
-                        color: active ? Colors.white : AppTheme.primary,
-                      ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _sosSearchCtrl,
+                  onChanged: (val) => setState(() {
+                    _sosSearchQuery = val;
+                    _sosPage = 0;
+                  }),
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 14,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Cari nama siswa, kelas, tanggal, atau status...',
+                    hintStyle: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 13.5,
                     ),
-                    title: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            s.victimClass.isEmpty
-                                ? s.victimName
-                                : '${s.victimName} (${s.victimClass})',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? AppTheme.sosRed.withValues(alpha: 0.12)
-                                : AppTheme.primarySoft,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            active ? 'AKTIF' : 'SELESAI',
-                            style: TextStyle(
-                              color: active
-                                  ? AppTheme.sosRed
-                                  : AppTheme.textSecondary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        '$dateTimeStr · Tap untuk lokasi & kontak',
-                        style: const TextStyle(
-                            color: AppTheme.textSecondary, fontSize: 12),
-                      ),
-                    ),
-                    trailing: const Icon(
-                      Icons.arrow_forward_ios_rounded,
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
                       color: AppTheme.primary,
-                      size: 16,
+                      size: 20,
+                    ),
+                    suffixIcon: _sosSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: AppTheme.textSecondary,
+                              size: 18,
+                            ),
+                            onPressed: () {
+                              _sosSearchCtrl.clear();
+                              setState(() {
+                                _sosSearchQuery = '';
+                                _sosPage = 0;
+                              });
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: AppTheme.surface,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: AppTheme.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide:
+                          const BorderSide(color: AppTheme.primary, width: 1.6),
                     ),
                   ),
-                );
-              }),
-          ],
+                ),
+                const SizedBox(height: 16),
+                ModernSectionHeader(
+                  title: 'Riwayat Sinyal SOS',
+                  trailing: Text(
+                    filteredSessions.isEmpty
+                        ? '0 data'
+                        : '${startIndex + 1}–$endIndex dari ${filteredSessions.length}',
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(
+                      child: CircularProgressIndicator(color: AppTheme.primary),
+                    ),
+                  )
+                else if (snapshot.hasError)
+                  const ModernEmptyState(
+                    icon: Icons.error_outline_rounded,
+                    accentColor: AppTheme.sosRed,
+                    title: 'Gagal Memuat Sinyal SOS',
+                    subtitle: 'Periksa koneksi internet lalu coba kembali.',
+                  )
+                else if (sessions.isEmpty)
+                  const ModernEmptyState(
+                    icon: Icons.verified_user_outlined,
+                    title: 'Situasi Sekolah Aman',
+                    subtitle:
+                        'Belum ada riwayat sinyal SOS. Notifikasi akan muncul otomatis saat siswa mengirim SOS.',
+                  )
+                else if (filteredSessions.isEmpty)
+                  ModernEmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'Tidak Ada Hasil',
+                    subtitle:
+                        'Tidak ditemukan riwayat SOS yang cocok dengan "$_sosSearchQuery".',
+                  )
+                else ...[
+                  ...pageSessions.map((s) {
+                    final dateTimeStr = DateFormat('dd MMM yyyy, HH:mm:ss')
+                        .format(s.timestamp.toLocal());
+                    final active = s.isActive;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: AppTheme.cardDecoration(
+                        radius: 18,
+                        borderColor: active
+                            ? AppTheme.sosRed.withValues(alpha: 0.45)
+                            : null,
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        onTap: () => _navigateToMap(s.sessionId),
+                        leading: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppTheme.sosRed
+                                : AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            active
+                                ? Icons.warning_rounded
+                                : Icons.history_rounded,
+                            color: active ? Colors.white : AppTheme.primary,
+                          ),
+                        ),
+                        title: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.victimClass.isEmpty
+                                    ? s.victimName
+                                    : '${s.victimName} (${s.victimClass})',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? AppTheme.sosRed.withValues(alpha: 0.12)
+                                    : AppTheme.primarySoft,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                active ? 'AKTIF' : 'SELESAI',
+                                style: TextStyle(
+                                  color: active
+                                      ? AppTheme.sosRed
+                                      : AppTheme.textSecondary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            '$dateTimeStr · Tap untuk lokasi & kontak',
+                            style: const TextStyle(
+                                color: AppTheme.textSecondary, fontSize: 12),
+                          ),
+                        ),
+                        trailing: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            color: AppTheme.primary,
+                            size: 14,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                  if (totalPages > 1)
+                    _buildSosPaginationBar(
+                      currentPage: safePage,
+                      totalPages: totalPages,
+                    ),
+                ],
+              ],
+            );
+          },
         );
       },
     );
-      },
+  }
+
+  Widget _buildSosPaginationBar({
+    required int currentPage,
+    required int totalPages,
+  }) {
+    final canPrev = currentPage > 0;
+    final canNext = currentPage < totalPages - 1;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: AppTheme.cardDecoration(radius: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          OutlinedButton.icon(
+            onPressed: canPrev
+                ? () => setState(() => _sosPage = currentPage - 1)
+                : null,
+            icon: const Icon(Icons.chevron_left_rounded, size: 18),
+            label: const Text('Sebelumnya'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              textStyle:
+                  const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppTheme.primarySoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              'Hal ${currentPage + 1} / $totalPages',
+              style: const TextStyle(
+                color: AppTheme.primary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: canNext
+                ? () => setState(() => _sosPage = currentPage + 1)
+                : null,
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.chevron_right_rounded, size: 18),
+            label: const Text('Berikutnya'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              textStyle:
+                  const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroStatChip({required IconData icon, required String label}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: 14),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1305,91 +1447,47 @@ class _HomeScreenState extends State<HomeScreen> {
     final statusLabel = vStatus == 'rejected'
         ? 'Akun ditolak'
         : (verified ? 'Akun sudah terverifikasi' : 'Menunggu verifikasi');
-    final statusColor = vStatus == 'rejected'
-        ? AppTheme.sosRed
-        : (verified ? AppTheme.safeGreen : Colors.orange.shade800);
 
-    return Column(
-      children: [
-        Text(
-          'Halo, $name',
-          style: const TextStyle(
-            color: AppTheme.textPrimary,
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-          ),
+    return ModernHeroBanner(
+      icon: _isSosActive ? Icons.emergency_rounded : Icons.shield_rounded,
+      colors: _isSosActive
+          ? const [Color(0xFFB71C1C), AppTheme.sosRed, Color(0xFFEF5350)]
+          : null,
+      title: 'Halo, $name',
+      subtitle: school.isEmpty ? 'Siswa SYLVA' : school,
+      badge: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.2),
+          borderRadius: BorderRadius.circular(20),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          alignment: WrapAlignment.center,
-          children: [
-            if (kelas.isNotEmpty)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  'Kelas $kelas',
-                  style: const TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            if (school.isNotEmpty)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.school_outlined,
-                        size: 13, color: AppTheme.primary),
-                    const SizedBox(width: 5),
-                    Text(
-                      school,
-                      style: const TextStyle(
-                        color: AppTheme.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
+        child: Text(
           statusLabel,
-          style: TextStyle(
-            color: statusColor,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          _isSosActive
-              ? 'Lokasi & suara sedang direkam'
-              : 'Klik tombol 2x secara cepat untuk kirim SOS',
           style: const TextStyle(
-            color: AppTheme.textSecondary,
-            fontSize: 14,
+            color: Colors.white,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
           ),
         ),
-      ],
+      ),
+      bottom: kelas.isNotEmpty
+          ? Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _heroStatChip(
+                  icon: Icons.class_outlined,
+                  label: 'Kelas $kelas',
+                ),
+                _heroStatChip(
+                  icon: _isSosActive
+                      ? Icons.sensors_rounded
+                      : Icons.verified_user_outlined,
+                  label: _isSosActive ? 'SOS Aktif' : 'Siaga Darurat',
+                ),
+              ],
+            )
+          : null,
     );
   }
 
@@ -1401,121 +1499,134 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    final initials = user.name.trim().isEmpty
+        ? '?'
+        : user.name
+            .trim()
+            .split(RegExp(r'\s+'))
+            .take(2)
+            .map((p) => p[0].toUpperCase())
+            .join();
+    final statusText = user.verificationStatus == 'rejected'
+        ? 'Akun ditolak'
+        : (user.isVerifiedByTeacher
+            ? 'Akun sudah terverifikasi'
+            : 'Menunggu verifikasi');
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppTheme.border),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.primary.withValues(alpha: 0.05),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+        ModernHeroBanner(
+          leading: Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35),
+                width: 1.5,
               ),
-            ],
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initials,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
+          title: user.name,
+          subtitle: user.email,
+          badge: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${UserRole.label(user.role)} · $statusText',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: AppTheme.cardDecoration(radius: 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppTheme.primarySoft,
-                    child: Icon(Icons.person_rounded,
-                        color: AppTheme.primary, size: 28),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user.name,
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          user.email,
-                          style: const TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Divider(color: AppTheme.border, height: 1),
+              const ModernSectionHeader(title: 'Informasi Akun'),
               const SizedBox(height: 14),
               if (isGuru) ...[
-                _accountRow('Peran', UserRole.label(user.role)),
-                _accountRow('No. Telepon', user.phone),
+                _accountRow(Icons.badge_outlined, 'Peran',
+                    UserRole.label(user.role)),
+                _accountRow(Icons.phone_android_rounded, 'No. Telepon',
+                    user.phone),
+                _accountRow(Icons.verified_outlined, 'Status Data', statusText),
               ] else ...[
-                _accountRow('Kelas', user.studentClass),
-                _accountRow('No. Siswa', user.phone),
-                _accountRow('No. Wali 1', user.parentPhone1),
-                _accountRow('No. Wali 2', user.parentPhone2),
+                _accountRow(Icons.class_outlined, 'Kelas', user.studentClass),
                 _accountRow(
-                  'Status Data',
-                  user.verificationStatus == 'rejected'
-                      ? 'Akun ditolak'
-                      : (user.isVerifiedByTeacher
-                          ? 'Akun sudah terverifikasi'
-                          : 'Menunggu verifikasi'),
-                ),
+                    Icons.phone_android_rounded, 'No. Siswa', user.phone),
+                _accountRow(Icons.contact_phone_outlined, 'No. Wali 1',
+                    user.parentPhone1),
+                _accountRow(Icons.contact_phone_outlined, 'No. Wali 2',
+                    user.parentPhone2),
+                _accountRow(Icons.verified_outlined, 'Status Data', statusText),
               ],
             ],
           ),
         ),
         const SizedBox(height: 16),
         Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppTheme.border),
-          ),
+          padding: const EdgeInsets.all(20),
+          decoration: AppTheme.cardDecoration(radius: 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Sekolah',
-                style: TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              const ModernSectionHeader(title: 'Sekolah Terdaftar'),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceMuted,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.border),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Icon(Icons.apartment_rounded,
-                      color: AppTheme.primary, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      user.schoolName.isEmpty
-                          ? 'Belum memilih sekolah'
-                          : user.schoolName,
-                      style: const TextStyle(
-                        color: AppTheme.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppTheme.primarySoft,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(Icons.apartment_rounded,
+                          color: AppTheme.primary, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        user.schoolName.isEmpty
+                            ? 'Belum memilih sekolah'
+                            : user.schoolName,
+                        style: const TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 14),
               SizedBox(
@@ -1527,15 +1638,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     'Ganti Sekolah',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -1545,27 +1647,43 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _accountRow(String label, String value) {
+  Widget _accountRow(IconData icon, String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          SizedBox(
-            width: 96,
-            child: Text(
-              '$label:',
-              style:
-                  const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppTheme.primarySoft,
+              borderRadius: BorderRadius.circular(10),
             ),
+            child: Icon(icon, color: AppTheme.primary, size: 17),
           ),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              value.isEmpty ? '-' : value,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value.isEmpty ? '-' : value,
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1575,36 +1693,40 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildStatusBar() {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 350),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      color: _isSosActive
-          ? const Color(0xFFD32F2F).withValues(alpha: 0.15)
-          : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: AppTheme.cardDecoration(
+        radius: 16,
+        color: _isSosActive
+            ? AppTheme.sosRed.withValues(alpha: 0.1)
+            : AppTheme.surface,
+        borderColor: _isSosActive
+            ? AppTheme.sosRed.withValues(alpha: 0.35)
+            : null,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 8,
-            height: 8,
+            width: 9,
+            height: 9,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: _isSosActive
-                  ? const Color(0xFFD32F2F)
-                  : const Color(0xFF2E7D32),
+              color: _isSosActive ? AppTheme.sosRed : AppTheme.safeGreen,
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            _isSosActive
-                ? 'SOS Aktif – Berbagi lokasi & rekam suara'
-                : 'Aman – Tekan 2x saat darurat',
-            style: TextStyle(
-              color: _isSosActive
-                  ? AppTheme.sosRed
-                  : AppTheme.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 9),
+          Flexible(
+            child: Text(
+              _isSosActive
+                  ? 'SOS Aktif – Berbagi lokasi & rekam suara'
+                  : 'Aman – Tekan 2x saat darurat',
+              style: TextStyle(
+                color: _isSosActive ? AppTheme.sosRed : AppTheme.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
