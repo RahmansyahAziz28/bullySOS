@@ -54,6 +54,7 @@ migrate_working_dir/
 **/*service-account*.json
 **/*adminsdk*.json
 /tool/create_test_accounts.py
+/tool/seed_dummy_reports.py
 
 # Symbolication related
 app.*.symbols
