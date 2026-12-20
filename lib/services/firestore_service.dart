@@ -360,13 +360,15 @@ class FirestoreService {
     return deleted;
   }
 
-  /// Resets all Firestore operational data, histories, and non-superadmin user docs.
+  /// Resets all Firestore data (including schools, histories, and non-superadmin users),
+  /// leaving only super_admin accounts intact.
   Future<Map<String, int>> resetAnnualDatabase({
     required UserModel superAdmin,
   }) async {
     final sosSnap = await _sosSessions.get();
     final reportsSnap = await _bullyReports.get();
     final logsSnap = await _verificationLogs.get();
+    final schoolsSnap = await _schools.get();
     final usersSnap = await _users.get();
 
     final nonSuperAdminRefs = usersSnap.docs
@@ -383,6 +385,9 @@ class FirestoreService {
     final deletedLogs = await _deleteDocsInBatches(
       logsSnap.docs.map((d) => d.reference).toList(),
     );
+    final deletedSchools = await _deleteDocsInBatches(
+      schoolsSnap.docs.map((d) => d.reference).toList(),
+    );
     final deletedUsers = await _deleteDocsInBatches(nonSuperAdminRefs);
 
     final now = DateTime.now();
@@ -394,6 +399,7 @@ class FirestoreService {
       'deletedSos': deletedSos,
       'deletedReports': deletedReports,
       'deletedLogs': deletedLogs,
+      'deletedSchools': deletedSchools,
       'deletedUsers': deletedUsers,
     });
 
@@ -401,6 +407,7 @@ class FirestoreService {
       'sos': deletedSos,
       'reports': deletedReports,
       'logs': deletedLogs,
+      'schools': deletedSchools,
       'users': deletedUsers,
     };
   }

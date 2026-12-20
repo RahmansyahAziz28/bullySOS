@@ -1,0 +1,34 @@
+name: Annual Database Reset (1 Jan)
+
+on:
+  schedule:
+    # 31 Desember 17:00 UTC = 1 Januari 00:00 WIB (Asia/Jakarta)
+    - cron: '0 17 31 12 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simulasi tanpa menghapus data (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
+
+jobs:
+  annual-reset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin
+
+      - name: Run annual database reset
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: node tool/annual_reset.mjs

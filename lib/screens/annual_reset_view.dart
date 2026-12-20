@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
+import '../widgets/reset_countdown_card.dart';
 
-/// Super Admin panel to perform annual database reset (wipes histories & non-superadmin accounts).
+/// Modern Super Admin maintenance panel for annual database reset.
 class AnnualResetView extends StatefulWidget {
   final UserModel superAdmin;
 
@@ -46,10 +47,11 @@ class _AnnualResetViewState extends State<AnnualResetView> {
             children: [
               const Text(
                 'Tindakan ini akan MENGHAPUS PERMANEN:\n'
+                '• Seluruh daftar sekolah\n'
                 '• Seluruh riwayat sinyal SOS\n'
                 '• Seluruh laporan bullying\n'
                 '• Seluruh history verifikasi\n'
-                '• Seluruh profil akun Siswa & Guru (akun Super Admin tetap aman)\n\n'
+                '• Seluruh akun Siswa & Guru (hanya akun Super Admin yang tersisa)\n\n'
                 'Ketik RESET untuk melanjutkan:',
                 style: TextStyle(
                   color: AppTheme.textSecondary,
@@ -80,7 +82,9 @@ class _AnnualResetViewState extends State<AnnualResetView> {
             ElevatedButton(
               onPressed: () {
                 if (confirmCtrl.text.trim().toUpperCase() != 'RESET') {
-                  setDialogState(() => errorText = 'Ketik kata RESET dengan benar.');
+                  setDialogState(
+                    () => errorText = 'Ketik kata RESET dengan benar.',
+                  );
                   return;
                 }
                 Navigator.of(ctx).pop(true);
@@ -106,21 +110,16 @@ class _AnnualResetViewState extends State<AnnualResetView> {
         superAdmin: widget.superAdmin,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Reset selesai: ${result['users']} akun, ${result['sos']} SOS, ${result['reports']} laporan, ${result['logs']} log dihapus.',
-          ),
-          backgroundColor: AppTheme.safeGreen,
-        ),
+      AppTheme.showSnackbar(
+        context,
+        'Reset selesai: ${result['schools']} sekolah, ${result['users']} akun, ${result['sos']} SOS, ${result['reports']} laporan, ${result['logs']} log dihapus.',
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal mereset database: $e'),
-          backgroundColor: AppTheme.sosRed,
-        ),
+      AppTheme.showSnackbar(
+        context,
+        'Gagal mereset database: $e',
+        isError: true,
       );
     } finally {
       if (mounted) setState(() => _isResetting = false);
@@ -129,117 +128,141 @@ class _AnnualResetViewState extends State<AnnualResetView> {
 
   @override
   Widget build(BuildContext context) {
-    final currentYear = DateTime.now().year;
-
     return StreamBuilder<Map<String, dynamic>?>(
       stream: _firestoreService.streamMaintenanceStatus(),
       builder: (context, snapshot) {
         final data = snapshot.data;
-        final lastYear = data?['lastResetYear'] as int?;
         final lastAt = data?['lastResetAt'] is Timestamp
             ? (data!['lastResetAt'] as Timestamp).toDate().toLocal()
             : null;
         final lastBy = data?['lastResetBy'] as String? ?? '';
-        final needsAnnualReset = lastYear == null || lastYear < currentYear;
 
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
           children: [
-            if (needsAnnualReset)
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                  border:
-                      Border.all(color: Colors.orange.withValues(alpha: 0.45)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.event_repeat_rounded,
-                        color: Colors.orange.shade800),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Database belum direset untuk tahun $currentYear.',
-                        style: TextStyle(
-                          color: Colors.orange.shade900,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            const ResetCountdownCard(),
+            const SizedBox(height: 16),
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: AppTheme.surface,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: AppTheme.border),
               ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.history_rounded,
+                      color: AppTheme.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Status Reset Terakhir',
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          lastAt == null
+                              ? 'Belum pernah dilakukan reset tahunan'
+                              : '${DateFormat('dd MMM yyyy, HH:mm').format(lastAt)}${lastBy.isEmpty ? '' : ' · oleh $lastBy'}',
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Danger Zone Card
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: AppTheme.sosRed.withValues(alpha: 0.35),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.sosRed.withValues(alpha: 0.05),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.delete_sweep_rounded,
-                          color: AppTheme.sosRed, size: 24),
-                      SizedBox(width: 10),
-                      Text(
-                        'Reset Database Tahunan',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppTheme.sosRed.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.delete_sweep_rounded,
+                          color: AppTheme.sosRed,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Reset Database Tahunan',
+                              style: TextStyle(
+                                color: AppTheme.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Zona berbahaya — tidak dapat dibatalkan',
+                              style: TextStyle(
+                                color: AppTheme.sosRed,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   const Text(
-                    'Digunakan setiap pergantian tahun ajaran untuk mengurangi beban database Firestore. Seluruh riwayat SOS, laporan bullying, history verifikasi, dan profil akun Siswa & Guru akan dihapus. Data Sekolah dan akun Super Admin tetap dipertahankan.',
+                    'Reset otomatis dijalankan setiap 1 Januari pukul 00:00 WIB oleh GitHub Actions (menghapus seluruh data Firestore & akun Firebase Auth kecuali akun Super Admin). Tombol di bawah ini untuk reset Firestore manual darurat.',
                     style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 13,
                       height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.background,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          lastAt == null
-                              ? 'Reset terakhir: Belum pernah dilakukan'
-                              : 'Reset terakhir: ${DateFormat('dd MMM yyyy, HH:mm').format(lastAt)}',
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (lastBy.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Oleh: $lastBy',
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ],
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -259,13 +282,16 @@ class _AnnualResetViewState extends State<AnnualResetView> {
                           : const Icon(Icons.restart_alt_rounded),
                       label: const Text(
                         'Reset Database Sekarang',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.sosRed,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -274,7 +300,7 @@ class _AnnualResetViewState extends State<AnnualResetView> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Catatan: Penghapusan akun login Firebase Auth milik user lain tidak dapat dilakukan langsung dari HP (batasan keamanan Firebase). Setelah reset Firestore, akun lama dapat dibersihkan dari Firebase Console → Authentication bila diperlukan.',
+                    'Catatan: Penghapusan akun login Firebase Auth milik user lain tidak dapat dilakukan langsung dari HP. Setelah reset Firestore, akun Auth lama dapat dibersihkan lewat Firebase Console → Authentication bila diperlukan.',
                     style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 11,
