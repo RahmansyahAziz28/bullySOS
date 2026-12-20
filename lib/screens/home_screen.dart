@@ -11,6 +11,7 @@ import '../services/email_otp_service.dart';
 import '../services/fcm_service.dart';
 import '../services/firestore_service.dart';
 import '../services/location_service.dart';
+import '../services/permission_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/notification_handler.dart';
 import '../widgets/sos_button.dart';
@@ -45,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isRecordingAudio = false;
   String? _activeSosSessionId;
   bool _isLoading = false;
+  int _navIndex = 0;
 
   StreamSubscription<UserModel?>? _userSub;
   StreamSubscription<List<SosSessionModel>>? _sosAlertSub;
@@ -190,19 +192,47 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _activateSos() async {
+    final user = _currentUser;
+    if (user == null) {
+      _showSnackbar('Data user belum dimuat. Coba restart aplikasi.',
+          isError: true);
+      return;
+    }
+
+    if (user.verificationStatus == 'rejected') {
+      _showSnackbar(
+        'Akun Anda ditolak dan tidak dapat mengirim sinyal SOS.',
+        isError: true,
+      );
+      return;
+    }
+
+    // Re-check & re-request GPS + location permission before activating SOS
+    final locationReady = await PermissionService.ensureLocationReady(
+      context,
+      requestBackground: true,
+    );
+    if (!locationReady || !mounted) {
+      _showSnackbar(
+        'Aktifkan lokasi (GPS) dan izinkan akses lokasi untuk mengirim SOS.',
+        isError: true,
+      );
+      return;
+    }
+
+    // Re-check & re-request microphone permission for automatic audio recording
+    final micGranted = await PermissionService.ensureMicrophonePermission(
+      context,
+    );
+    if (!mounted) return;
+
     setState(() => _isLoading = true);
 
     try {
       // 1. Get current location
       final position = await LocationService.getCurrentPosition();
       if (position == null) {
-        _showSnackbar('Gagal mendapatkan lokasi. Aktifkan GPS.', isError: true);
-        return;
-      }
-
-      final user = _currentUser;
-      if (user == null) {
-        _showSnackbar('Data user belum dimuat. Coba restart aplikasi.',
+        _showSnackbar('Gagal mendapatkan lokasi. Pastikan GPS aktif.',
             isError: true);
         return;
       }
@@ -220,8 +250,9 @@ class _HomeScreenState extends State<HomeScreen> {
         longitude: position.longitude,
       );
 
-      // 3. Start local audio recording automatically
-      final recordedPath = await _audioRecorder.startRecording(sessionId);
+      // 3. Start local audio recording automatically when microphone is granted
+      final recordedPath =
+          micGranted ? await _audioRecorder.startRecording(sessionId) : null;
 
       setState(() {
         _isSosActive = true;
@@ -253,9 +284,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
       _showSnackbar(
         recordedPath != null
-            ? '🚨 SOS aktif & rekaman suara dimulai!'
-            : '🚨 SOS aktif! (Izin mikrofon belum diberikan)',
-        showLocationAction: true,
+            ? 'SOS aktif & rekaman suara dimulai!'
+            : 'SOS aktif! (Izin mikrofon belum diberikan)',
       );
     } catch (e) {
       debugPrint('[Home] activateSos error: $e');
@@ -288,12 +318,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
       _showSnackbar(
         savedAudioPath != null
-            ? 'SOS dibatalkan. Rekaman disimpan: $savedAudioPath'
-            : 'SOS dibatalkan. Tetap aman!',
+            ? 'SOS telah dihentikan & rekaman suara disimpan di $savedAudioPath'
+            : 'SOS telah dihentikan.',
       );
     } catch (e) {
       debugPrint('[Home] cancelSos error: $e');
-      _showSnackbar('Gagal membatalkan SOS.', isError: true);
+      _showSnackbar('Gagal menghentikan SOS.', isError: true);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -322,90 +352,121 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showSnackbar(
-    String message, {
-    bool isError = false,
-    bool showLocationAction = false,
-  }) {
+  void _showSnackbar(String message, {bool isError = false}) {
     if (!mounted) return;
     AppTheme.showSnackbar(
       context,
       message,
       isError: isError,
-      action: !isError && showLocationAction && _activeSosSessionId != null
-          ? SnackBarAction(
-              label: 'Lihat Lokasi',
-              textColor: Colors.white,
-              onPressed: () {
-                if (_activeSosSessionId != null) {
-                  _navigateToMap(_activeSosSessionId!);
-                }
-              },
-            )
-          : null,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final role = _currentUser?.role ?? UserRole.siswa;
+    final destinations = _buildNavDestinations(role);
+    final safeIndex = _navIndex.clamp(0, destinations.length - 1);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         backgroundColor: AppTheme.background,
         elevation: 0,
+        titleSpacing: 16,
         title: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.primary, AppTheme.primaryLight],
-                ),
                 borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primary.withValues(alpha: 0.16),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
-              child: const Icon(Icons.shield_rounded,
-                  color: Colors.white, size: 19),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/images/logoApp.png',
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
             const SizedBox(width: 10),
-            const Text(
-              'SafeAlert',
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontWeight: FontWeight.w800,
-                fontSize: 20,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'SYLVA',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                        ),
+                      ),
+                      if (!_isLoadingUser) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppTheme.border),
+                          ),
+                          child: Text(
+                            UserRole.label(role),
+                            style: const TextStyle(
+                              color: AppTheme.primary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (!_isLoadingUser &&
+                      (_currentUser?.name.isNotEmpty ?? false))
+                    Text(
+                      _currentUser!.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
               ),
             ),
-            if (!_isLoadingUser) ...[
-              const SizedBox(width: 10),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Text(
-                  UserRole.label(role),
-                  style: const TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
         actions: [
-          IconButton(
-            icon:
-                const Icon(Icons.logout_rounded, color: AppTheme.textSecondary),
-            tooltip: 'Keluar',
-            onPressed: _signOut,
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              icon: const Icon(Icons.logout_rounded,
+                  color: AppTheme.textSecondary, size: 21),
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: AppTheme.border),
+                ),
+              ),
+              tooltip: 'Keluar',
+              onPressed: _signOut,
+            ),
           ),
         ],
       ),
@@ -414,64 +475,111 @@ class _HomeScreenState extends State<HomeScreen> {
             ? const Center(
                 child: CircularProgressIndicator(color: AppTheme.primary),
               )
-            : _buildRoleBody(role),
+            : _buildRoleBody(role, safeIndex),
       ),
+      bottomNavigationBar: _isLoadingUser
+          ? null
+          : Container(
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: AppTheme.border)),
+              ),
+              child: NavigationBar(
+                selectedIndex: safeIndex,
+                backgroundColor: AppTheme.surface,
+                indicatorColor: AppTheme.primarySoft,
+                elevation: 0,
+                height: 68,
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                onDestinationSelected: (i) => setState(() => _navIndex = i),
+                destinations: destinations,
+              ),
+            ),
     );
   }
 
-  Widget _buildRoleBody(String role) {
+  List<NavigationDestination> _buildNavDestinations(String role) {
     switch (role) {
       case UserRole.superAdmin:
-        return DefaultTabController(
-          length: 3,
-          child: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: TabBar(
-                  dividerColor: Colors.transparent,
-                  indicator: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicatorPadding: const EdgeInsets.all(4),
-                  labelColor: Colors.white,
-                  unselectedLabelColor: AppTheme.primary,
-                  labelStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                  tabs: const [
-                    Tab(text: 'Sekolah'),
-                    Tab(text: 'Verifikasi Guru'),
-                    Tab(text: 'Reset Data'),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    const SuperAdminView(),
-                    if (_currentUser != null)
-                      GuruVerificationView(superAdmin: _currentUser!)
-                    else
-                      const SizedBox.shrink(),
-                    if (_currentUser != null)
-                      AnnualResetView(superAdmin: _currentUser!)
-                    else
-                      const SizedBox.shrink(),
-                  ],
-                ),
-              ),
-            ],
+        return const [
+          NavigationDestination(
+            icon: Icon(Icons.school_outlined),
+            selectedIcon: Icon(Icons.school_rounded, color: AppTheme.primary),
+            label: 'Sekolah',
           ),
-        );
+          NavigationDestination(
+            icon: Icon(Icons.verified_user_outlined),
+            selectedIcon:
+                Icon(Icons.verified_user_rounded, color: AppTheme.primary),
+            label: 'Verifikasi',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.restart_alt_outlined),
+            selectedIcon:
+                Icon(Icons.restart_alt_rounded, color: AppTheme.primary),
+            label: 'Reset Data',
+          ),
+        ];
+      case UserRole.guru:
+        return const [
+          NavigationDestination(
+            icon: Icon(Icons.emergency_outlined),
+            selectedIcon:
+                Icon(Icons.emergency_rounded, color: AppTheme.primary),
+            label: 'SOS',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon:
+                Icon(Icons.assignment_rounded, color: AppTheme.primary),
+            label: 'Laporan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.fact_check_outlined),
+            selectedIcon:
+                Icon(Icons.fact_check_rounded, color: AppTheme.primary),
+            label: 'Verifikasi',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: AppTheme.primary),
+            label: 'Akun',
+          ),
+        ];
+      case UserRole.siswa:
+      default:
+        return const [
+          NavigationDestination(
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield_rounded, color: AppTheme.primary),
+            label: 'SOS',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon:
+                Icon(Icons.assignment_rounded, color: AppTheme.primary),
+            label: 'Laporan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: AppTheme.primary),
+            label: 'Akun',
+          ),
+        ];
+    }
+  }
+
+  Widget _buildRoleBody(String role, int index) {
+    switch (role) {
+      case UserRole.superAdmin:
+        if (index == 0) return const SuperAdminView();
+        if (index == 1) {
+          return _currentUser != null
+              ? GuruVerificationView(superAdmin: _currentUser!)
+              : const SizedBox.shrink();
+        }
+        return _currentUser != null
+            ? AnnualResetView(superAdmin: _currentUser!)
+            : const SizedBox.shrink();
       case UserRole.guru:
         return StreamBuilder<bool>(
           stream: _firestoreService
@@ -486,61 +594,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? _buildGuruUnverifiedNotice()
                 : _buildInactiveSchoolNotice(isGuru: true);
 
-            return DefaultTabController(
-              length: 4,
-              child: Column(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primarySoft,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppTheme.border),
-                    ),
-                    child: TabBar(
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.center,
-                      dividerColor: Colors.transparent,
-                      indicator: BoxDecoration(
-                        color: AppTheme.primary,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      indicatorPadding: const EdgeInsets.all(4),
-                      labelColor: Colors.white,
-                      unselectedLabelColor: AppTheme.primary,
-                      labelStyle: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      tabs: const [
-                        Tab(text: 'Sinyal SOS'),
-                        Tab(text: 'Lapor Bully'),
-                        Tab(text: 'Verifikasi'),
-                        Tab(text: 'Akun'),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        canUseGuruFeatures ? _buildGuruBody() : lockedWidget(),
-                        if (!canUseGuruFeatures)
-                          lockedWidget()
-                        else if (_currentUser != null)
-                          BullyReportView(user: _currentUser!)
-                        else
-                          const SizedBox.shrink(),
-                        canUseGuruFeatures && _currentUser != null
-                            ? StudentVerificationView(guru: _currentUser!)
-                            : lockedWidget(),
-                        _buildAkunTab(isGuru: true),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
+            if (index == 3) return _buildAkunTab(isGuru: true);
+            if (!canUseGuruFeatures) return lockedWidget();
+            if (index == 0) return _buildGuruBody();
+            if (index == 1) {
+              return _currentUser != null
+                  ? BullyReportView(user: _currentUser!)
+                  : const SizedBox.shrink();
+            }
+            return _currentUser != null
+                ? StudentVerificationView(guru: _currentUser!)
+                : const SizedBox.shrink();
           },
         );
       case UserRole.siswa:
@@ -551,60 +615,63 @@ class _HomeScreenState extends State<HomeScreen> {
           initialData: true,
           builder: (context, schoolSnap) {
             final schoolActive = schoolSnap.data ?? false;
-            return DefaultTabController(
-              length: 3,
-              child: Column(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primarySoft,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppTheme.border),
-                    ),
-                    child: TabBar(
-                      dividerColor: Colors.transparent,
-                      indicator: BoxDecoration(
-                        color: AppTheme.primary,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      indicatorPadding: const EdgeInsets.all(4),
-                      labelColor: Colors.white,
-                      unselectedLabelColor: AppTheme.primary,
-                      labelStyle: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      tabs: const [
-                        Tab(text: 'Tombol SOS'),
-                        Tab(text: 'Lapor Bully'),
-                        Tab(text: 'Akun'),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        schoolActive
-                            ? _buildSiswaBody()
-                            : _buildInactiveSchoolNotice(isGuru: false),
-                        if (!schoolActive)
-                          _buildInactiveSchoolNotice(isGuru: false)
-                        else if (_currentUser != null)
-                          BullyReportView(user: _currentUser!)
-                        else
-                          const SizedBox.shrink(),
-                        _buildAkunTab(isGuru: false),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
+            final isRejected = _currentUser?.verificationStatus == 'rejected';
+            if (index == 2) return _buildAkunTab(isGuru: false);
+            if (isRejected) return _buildSiswaRejectedNotice();
+            if (!schoolActive) return _buildInactiveSchoolNotice(isGuru: false);
+            if (index == 0) return _buildSiswaBody();
+            return _currentUser != null
+                ? BullyReportView(user: _currentUser!)
+                : const SizedBox.shrink();
           },
         );
     }
+  }
+
+  Widget _buildSiswaRejectedNotice() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppTheme.sosRed.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.block_rounded,
+                color: AppTheme.sosRed,
+                size: 36,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Akun Anda Ditolak',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Verifikasi data akun Anda ditolak oleh Guru. Anda tidak dapat meminta pertolongan SOS maupun mengirim laporan bullying.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildGuruUnverifiedNotice() {
@@ -761,193 +828,187 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildGuruBody() {
     final guruSchool = _currentUser?.schoolName ?? '';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-          child: Text(
-            'Halo, ${_currentUser?.name ?? 'Guru'}',
-            style: const TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
+    return StreamBuilder<Set<String>>(
+      stream: _firestoreService.streamRejectedStudentUids(guruSchool),
+      initialData: const <String>{},
+      builder: (context, rejectedSnap) {
+        final rejectedUids = rejectedSnap.data ?? const <String>{};
+
+        return StreamBuilder<List<SosSessionModel>>(
+          stream: _firestoreService.streamAllSosSessions(),
+          builder: (context, snapshot) {
+            final allSessions = snapshot.data ?? [];
+            final sessions = guruSchool.isEmpty
+                ? <SosSessionModel>[]
+                : allSessions
+                    .where((s) =>
+                        s.schoolName.toLowerCase() ==
+                            guruSchool.toLowerCase() &&
+                        !rejectedUids.contains(s.victimUid))
+                    .toList();
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            // Hero Dashboard Banner for Guru
+           
+            const Text(
+              'Riwayat Sinyal SOS',
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text(
-            guruSchool.isEmpty
-                ? 'Sekolah belum diatur'
-                : 'Sekolah: $guruSchool · Pantau sinyal SOS siswa',
-            style: const TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 13,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Expanded(
-          child: StreamBuilder<List<SosSessionModel>>(
-            stream: _firestoreService.streamAllSosSessions(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
+            const SizedBox(height: 10),
+            if (snapshot.connectionState == ConnectionState.waiting)
+              const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(
                   child: CircularProgressIndicator(color: AppTheme.primary),
-                );
-              }
-              if (snapshot.hasError) {
-                return const Center(
-                  child: Text(
-                    'Gagal memuat sinyal SOS.',
-                    style: TextStyle(color: AppTheme.sosRed),
-                  ),
-                );
-              }
-              final allSessions = snapshot.data ?? [];
-              final sessions = guruSchool.isEmpty
-                  ? <SosSessionModel>[]
-                  : allSessions
-                      .where((s) =>
-                          s.schoolName.toLowerCase() ==
-                          guruSchool.toLowerCase())
-                      .toList();
-              if (sessions.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.primarySoft,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.verified_user_rounded,
-                          size: 38,
-                          color: AppTheme.primary,
-                        ),
+                ),
+              )
+            else if (snapshot.hasError)
+              const Center(
+                child: Text(
+                  'Gagal memuat sinyal SOS.',
+                  style: TextStyle(color: AppTheme.sosRed),
+                ),
+              )
+            else if (sessions.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.border),
+                ),
+                child: const Column(
+                  children: [
+                    Icon(Icons.verified_user_outlined,
+                        size: 40, color: AppTheme.primary),
+                    SizedBox(height: 10),
+                    Text(
+                      'Belum ada riwayat sinyal SOS',
+                      style: TextStyle(
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Belum ada riwayat sinyal SOS',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Notifikasi akan muncul otomatis saat siswa mengirim SOS.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
                       ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Notifikasi akan muncul otomatis saat siswa mengirim SOS.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 13,
-                        ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              ...sessions.map((s) {
+                final dateTimeStr = DateFormat('dd MMM yyyy, HH:mm:ss')
+                    .format(s.timestamp.toLocal());
+                final active = s.isActive;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: active
+                          ? AppTheme.sosRed.withValues(alpha: 0.45)
+                          : AppTheme.border,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primary.withValues(alpha: 0.04),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                );
-              }
-
-              return ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: sessions.length,
-                itemBuilder: (context, index) {
-                  final s = sessions[index];
-                  final dateTimeStr = DateFormat('dd MMM yyyy, HH:mm:ss')
-                      .format(s.timestamp.toLocal());
-                  final active = s.isActive;
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: active
-                            ? AppTheme.sosRed.withValues(alpha: 0.4)
-                            : AppTheme.border,
+                  child: ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    onTap: () => _navigateToMap(s.sessionId),
+                    leading: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: active ? AppTheme.sosRed : AppTheme.primarySoft,
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primary.withValues(alpha: 0.05),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+                      child: Icon(
+                        active
+                            ? Icons.warning_rounded
+                            : Icons.history_rounded,
+                        color: active ? Colors.white : AppTheme.primary,
+                      ),
+                    ),
+                    title: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.victimClass.isEmpty
+                                ? s.victimName
+                                : '${s.victimName} (${s.victimClass})',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppTheme.sosRed.withValues(alpha: 0.12)
+                                : AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            active ? 'AKTIF' : 'SELESAI',
+                            style: TextStyle(
+                              color: active
+                                  ? AppTheme.sosRed
+                                  : AppTheme.textSecondary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    child: ListTile(
-                      onTap: () => _navigateToMap(s.sessionId),
-                      leading: CircleAvatar(
-                        backgroundColor:
-                            active ? AppTheme.sosRed : AppTheme.primarySoft,
-                        child: Icon(
-                          active
-                              ? Icons.warning_rounded
-                              : Icons.history_rounded,
-                          color: active ? Colors.white : AppTheme.primary,
-                        ),
-                      ),
-                      title: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              s.victimClass.isEmpty
-                                  ? s.victimName
-                                  : '${s.victimName} (${s.victimClass})',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppTheme.textPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? AppTheme.sosRed.withValues(alpha: 0.12)
-                                  : AppTheme.primarySoft,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              active ? 'AKTIF' : 'SELESAI',
-                              style: TextStyle(
-                                color: active
-                                    ? AppTheme.sosRed
-                                    : AppTheme.textSecondary,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      subtitle: Text(
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
                         '$dateTimeStr · Tap untuk lokasi & kontak',
                         style: const TextStyle(
                             color: AppTheme.textSecondary, fontSize: 12),
                       ),
-                      trailing: const Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        color: AppTheme.primary,
-                        size: 16,
-                      ),
                     ),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      ],
+                    trailing: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: AppTheme.primary,
+                      size: 16,
+                    ),
+                  ),
+                );
+              }),
+          ],
+        );
+      },
+    );
+      },
     );
   }
 
