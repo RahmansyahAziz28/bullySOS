@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bullyfy/models/user_model.dart';
 import 'package:bullyfy/services/email_otp_service.dart';
 import 'package:bullyfy/utils/distance_helper.dart';
 import 'package:bullyfy/utils/validators.dart';
@@ -65,5 +66,35 @@ void main() {
     expect(Validators.validateNpsn(''), isNotNull);
     expect(Validators.validateNpsn('1234567'), isNotNull);
     expect(Validators.validateNpsn('2010000a'), isNotNull);
+  });
+
+  test('SchoolLevel normalizes SMP/SMA and graduating grades', () {
+    expect(SchoolLevel.normalize('SMP'), SchoolLevel.smp);
+    expect(SchoolLevel.normalize(null, schoolName: 'SMP Negeri 1'), SchoolLevel.smp);
+    expect(SchoolLevel.normalize(null, schoolName: 'SMK Negeri 2'), SchoolLevel.sma);
+    expect(SchoolLevel.gradesFor(SchoolLevel.smp), [7, 8, 9]);
+    expect(SchoolLevel.gradesFor(SchoolLevel.sma), [10, 11, 12]);
+    expect(SchoolLevel.graduatingGradeFor(SchoolLevel.smp), 9);
+    expect(SchoolLevel.graduatingGradeFor(SchoolLevel.sma), 12);
+  });
+
+  test('UserModel.gradeNumber parses numeric and Roman grades 7-12', () {
+    UserModel make(String cls) => UserModel(
+          uid: 'u1',
+          name: 'Siswa',
+          email: 's@test.com',
+          studentClass: cls,
+          fcmToken: '',
+          createdAt: DateTime(2026),
+        );
+    expect(make('7').gradeNumber, 7);
+    expect(make('9A').gradeNumber, 9);
+    expect(make('9 A').gradeNumber, 9);
+    expect(make('11 RPL 1').gradeNumber, 11);
+    expect(make('12 IPA 2').gradeNumber, 12);
+    expect(make('X IPA 1').gradeNumber, 10);
+    expect(make('XI MTK 3').gradeNumber, 11);
+    expect(make('XII IPS 1').gradeNumber, 12);
+    expect(make('IX B').gradeNumber, 9);
   });
 }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/validators.dart';
@@ -31,12 +32,17 @@ class _SuperAdminViewState extends State<SuperAdminView> {
     String currentName = '',
     String currentNpsn = '',
     String currentAddress = '',
+    String currentLevel = SchoolLevel.sma,
   }) async {
     final isEdit = schoolId != null;
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController(text: currentName);
     final npsnCtrl = TextEditingController(text: currentNpsn);
     final addrCtrl = TextEditingController(text: currentAddress);
+    String selectedLevel = SchoolLevel.normalize(
+      currentLevel,
+      schoolName: currentName,
+    );
     bool submitting = false;
 
     await showModalBottomSheet<void>(
@@ -127,6 +133,33 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedLevel,
+                      isExpanded: true,
+                      decoration: AppTheme.inputDecoration(
+                        label: 'Jenjang Sekolah',
+                        icon: Icons.layers_outlined,
+                      ),
+                      items: SchoolLevel.all
+                          .map(
+                            (lvl) => DropdownMenuItem(
+                              value: lvl,
+                              child: Text(
+                                SchoolLevel.label(lvl),
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: AppTheme.textPrimary),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setSheetState(() => selectedLevel = v);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: npsnCtrl,
                       keyboardType: TextInputType.number,
@@ -171,12 +204,14 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                                       newName: nameCtrl.text,
                                       newNpsn: npsnCtrl.text,
                                       newAddress: addrCtrl.text,
+                                      newLevel: selectedLevel,
                                     );
                                   } else {
                                     await _firestoreService.addSchool(
                                       name: nameCtrl.text,
                                       npsn: npsnCtrl.text,
                                       address: addrCtrl.text,
+                                      level: selectedLevel,
                                     );
                                   }
                                   if (!ctx.mounted) return;
@@ -293,7 +328,11 @@ class _SuperAdminViewState extends State<SuperAdminView> {
 
     if (confirmed != true || !mounted) return;
     try {
-      await _firestoreService.setSchoolActive(schoolId, !currentlyActive);
+      await _firestoreService.setSchoolActive(
+        schoolId,
+        !currentlyActive,
+        schoolName: schoolName,
+      );
       if (!mounted) return;
       AppTheme.showSnackbar(
         context,
@@ -532,6 +571,10 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                 final name = s['name'] as String? ?? '';
                 final npsn = s['npsn'] as String? ?? '';
                 final address = s['address'] as String? ?? '';
+                final level = SchoolLevel.normalize(
+                  s['level'] as String?,
+                  schoolName: name,
+                );
                 final isActive = s['isActive'] as bool? ?? true;
 
                 return Container(
@@ -616,6 +659,26 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                                         ),
                                       ),
                                     ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: level == SchoolLevel.smp
+                                            ? Colors.teal.withValues(alpha: 0.12)
+                                            : Colors.indigo.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        SchoolLevel.shortLabel(level),
+                                        style: TextStyle(
+                                          color: level == SchoolLevel.smp
+                                              ? Colors.teal.shade700
+                                              : Colors.indigo.shade700,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
                                     if (npsn.isNotEmpty)
                                       Container(
                                         padding: const EdgeInsets.symmetric(
@@ -672,6 +735,7 @@ class _SuperAdminViewState extends State<SuperAdminView> {
                                 currentName: name,
                                 currentNpsn: npsn,
                                 currentAddress: address,
+                                currentLevel: level,
                               ),
                               icon: const Icon(Icons.edit_outlined, size: 16),
                               label: const Text(
