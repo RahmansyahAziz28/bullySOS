@@ -392,7 +392,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   validator: (v) => Validators.validateRequired(
                                     v,
                                     'Isi jurusan/rombel',
-                                    minLength: 2,
+                                    minLength: 1,
                                   ),
                                   decoration: AppTheme.inputDecoration(
                                     label: 'Jurusan (cth: RPL 1)',

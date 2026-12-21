@@ -1334,7 +1334,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: detailCtrl,
                     style: const TextStyle(color: AppTheme.textPrimary),
                     validator: (v) {
-                      if (v == null || v.trim().length < 2) {
+                      if (v == null || v.trim().isEmpty) {
                         return 'Isi keterangan kelas (cth: RPL 1)';
                       }
                       return null;
