@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
+import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
@@ -21,6 +22,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
 
   String? _selectedSchool;
+  String _selectedSchoolLevel = SchoolLevel.sma;
+  int? _selectedGrade;
 
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
@@ -68,6 +71,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     try {
       final isGuru = _isGuru;
+      String formattedClass = '';
+      if (!isGuru) {
+        if (_selectedGrade == null) {
+          _showError('Pilih kelas terlebih dahulu.');
+          setState(() => _isLoading = false);
+          return;
+        }
+        final detail = _classCtrl.text.trim();
+        formattedClass = _selectedSchoolLevel == SchoolLevel.sma && detail.isNotEmpty
+            ? '$_selectedGrade $detail'
+            : '$_selectedGrade';
+      }
 
       await _authService.register(
         name: _nameCtrl.text,
@@ -77,7 +92,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         phone: _phoneCtrl.text,
         parentPhone1: isGuru ? '' : _parent1Ctrl.text,
         parentPhone2: isGuru ? '' : _parent2Ctrl.text,
-        studentClass: isGuru ? '' : _classCtrl.text,
+        studentClass: formattedClass,
       );
       if (!mounted) return;
       final current = _authService.currentUser;
@@ -217,10 +232,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       StreamBuilder<List<Map<String, dynamic>>>(
                         stream: _firestoreService.streamSchools(),
                         builder: (context, snapshot) {
-                          final schools = (snapshot.data ?? [])
-                              .map((s) => s['name'] as String? ?? '')
-                              .where((n) => n.isNotEmpty)
-                              .toList();
+                          final rawSchools = snapshot.data ?? [];
+                          final schoolLevels = <String, String>{};
+                          final schools = <String>[];
+                          for (final s in rawSchools) {
+                            final name = (s['name'] as String? ?? '').trim();
+                            if (name.isEmpty) continue;
+                            schools.add(name);
+                            schoolLevels[name] = SchoolLevel.normalize(
+                              s['level'] as String?,
+                              schoolName: name,
+                            );
+                          }
 
                           if (_selectedSchool != null &&
                               !schools.contains(_selectedSchool)) {
@@ -241,7 +264,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   (name) => DropdownMenuItem(
                                     value: name,
                                     child: Text(
-                                      name,
+                                      '$name (${SchoolLevel.shortLabel(schoolLevels[name] ?? SchoolLevel.sma)})',
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                           color: AppTheme.textPrimary),
@@ -251,8 +274,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 .toList(),
                             onChanged: schools.isEmpty
                                 ? null
-                                : (val) =>
-                                    setState(() => _selectedSchool = val),
+                                : (val) => setState(() {
+                                      _selectedSchool = val;
+                                      final lvl = val == null
+                                          ? SchoolLevel.sma
+                                          : (schoolLevels[val] ??
+                                              SchoolLevel.sma);
+                                      _selectedSchoolLevel = lvl;
+                                      final validGrades =
+                                          SchoolLevel.gradesFor(lvl);
+                                      if (_selectedGrade != null &&
+                                          !validGrades
+                                              .contains(_selectedGrade)) {
+                                        _selectedGrade = null;
+                                      }
+                                    }),
                             validator: (v) =>
                                 (v == null || v.isEmpty) ? 'Pilih sekolah' : null,
                           );
@@ -308,18 +344,64 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       if (isSiswa) ...[
                         const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _classCtrl,
-                          style: const TextStyle(color: AppTheme.textPrimary),
-                          validator: (v) => Validators.validateRequired(
-                            v,
-                            'Masukkan kelas',
-                            minLength: 2,
-                          ),
-                          decoration: AppTheme.inputDecoration(
-                            label: 'Kelas (cth: X IPA 1)',
-                            icon: Icons.class_outlined,
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: _selectedSchoolLevel == SchoolLevel.sma
+                                  ? 4
+                                  : 1,
+                              child: DropdownButtonFormField<int>(
+                                initialValue: SchoolLevel.gradesFor(
+                                            _selectedSchoolLevel)
+                                        .contains(_selectedGrade)
+                                    ? _selectedGrade
+                                    : null,
+                                isExpanded: true,
+                                decoration: AppTheme.inputDecoration(
+                                  label: 'Kelas',
+                                  icon: Icons.class_outlined,
+                                ),
+                                items: SchoolLevel.gradesFor(
+                                        _selectedSchoolLevel)
+                                    .map(
+                                      (g) => DropdownMenuItem<int>(
+                                        value: g,
+                                        child: Text(
+                                          'Kelas $g',
+                                          style: const TextStyle(
+                                              color: AppTheme.textPrimary),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (val) =>
+                                    setState(() => _selectedGrade = val),
+                                validator: (v) =>
+                                    v == null ? 'Pilih kelas' : null,
+                              ),
+                            ),
+                            if (_selectedSchoolLevel == SchoolLevel.sma) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 5,
+                                child: TextFormField(
+                                  controller: _classCtrl,
+                                  style: const TextStyle(
+                                      color: AppTheme.textPrimary),
+                                  validator: (v) => Validators.validateRequired(
+                                    v,
+                                    'Isi jurusan/rombel',
+                                    minLength: 2,
+                                  ),
+                                  decoration: AppTheme.inputDecoration(
+                                    label: 'Jurusan (cth: RPL 1)',
+                                    icon: Icons.badge_outlined,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                       const SizedBox(height: 14),
