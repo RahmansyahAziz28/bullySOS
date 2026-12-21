@@ -4,14 +4,17 @@ import '../models/user_model.dart';
 import '../models/verification_log_model.dart';
 import '../services/firestore_service.dart';
 import '../utils/app_theme.dart';
+import '../widgets/modern_ui.dart';
 
-/// Modern Super Admin view for verifying/rejecting Guru accounts + audit history.
+/// Modern Admin / Super Admin view for verifying/rejecting Guru accounts + audit history.
 class GuruVerificationView extends StatefulWidget {
   final UserModel superAdmin;
+  final String? schoolFilter;
 
   const GuruVerificationView({
     super.key,
     required this.superAdmin,
+    this.schoolFilter,
   });
 
   @override
@@ -101,8 +104,20 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
 
   @override
   Widget build(BuildContext context) {
+    final schoolTitle = (widget.schoolFilter ?? '').trim();
+
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: ModernHeroBanner(
+            icon: Icons.verified_user_rounded,
+            title: 'Verifikasi Akun Guru',
+            subtitle: schoolTitle.isEmpty
+                ? 'Kelola verifikasi dan penolakan akun Guru'
+                : 'Sekolah: $schoolTitle',
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Container(
@@ -143,7 +158,10 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
 
   Widget _buildGuruList() {
     return StreamBuilder<List<UserModel>>(
-      stream: _firestoreService.streamUsersByRole(UserRole.guru),
+      stream: _firestoreService.streamUsersByRole(
+        UserRole.guru,
+        schoolName: widget.schoolFilter,
+      ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
@@ -430,7 +448,9 @@ class _GuruVerificationViewState extends State<GuruVerificationView> {
 
   Widget _buildHistoryList() {
     return StreamBuilder<List<VerificationLogModel>>(
-      stream: _firestoreService.streamGuruVerificationLogs(),
+      stream: _firestoreService.streamGuruVerificationLogs(
+        schoolName: widget.schoolFilter,
+      ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
