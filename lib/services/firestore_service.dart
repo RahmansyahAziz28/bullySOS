@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../models/activity_log_model.dart';
 import '../models/bully_report_model.dart';
 import '../models/sos_session_model.dart';
 import '../models/user_model.dart';
@@ -16,10 +17,60 @@ class FirestoreService {
       _db.collection('bully_reports');
   CollectionReference<Map<String, dynamic>> get _verificationLogs =>
       _db.collection('verification_logs');
+  CollectionReference<Map<String, dynamic>> get _activityLogs =>
+      _db.collection('activity_logs');
   CollectionReference<Map<String, dynamic>> get _sosSessions =>
       _db.collection('sos_sessions');
   DocumentReference<Map<String, dynamic>> get _maintenanceDoc =>
       _db.collection('system').doc('maintenance');
+
+  /// Record an entry in the unified `activity_logs` collection.
+  Future<void> logActivity({
+    required String category,
+    required String action,
+    required String title,
+    String detail = '',
+    String actorUid = '',
+    String actorName = '',
+    String actorRole = '',
+    String schoolName = '',
+  }) async {
+    try {
+      final ref = _activityLogs.doc();
+      final log = ActivityLogModel(
+        id: ref.id,
+        category: category,
+        action: action,
+        title: title,
+        detail: detail,
+        actorUid: actorUid,
+        actorName: actorName,
+        actorRole: actorRole,
+        schoolName: schoolName,
+        createdAt: DateTime.now(),
+      );
+      await ref.set(log.toMap());
+    } catch (e) {
+      debugPrint('[Firestore] logActivity error: $e');
+    }
+  }
+
+  /// Stream unified activity logs, optionally scoped to [schoolName], newest first.
+  Stream<List<ActivityLogModel>> streamActivityLogs({String? schoolName}) {
+    final target = schoolName?.trim().toLowerCase() ?? '';
+    return _activityLogs.snapshots().map((snapshot) {
+      var list = snapshot.docs
+          .map((doc) => ActivityLogModel.fromMap(doc.data(), doc.id))
+          .toList();
+      if (target.isNotEmpty) {
+        list = list
+            .where((l) => l.schoolName.trim().toLowerCase() == target)
+            .toList();
+      }
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
 
   // ─── SCHOOL OPERATIONS (Super Admin) ──────────────────────────────────────
 
@@ -48,6 +99,8 @@ class FirestoreService {
     required String name,
     required String npsn,
     String address = '',
+    String level = SchoolLevel.sma,
+    UserModel? actor,
   }) async {
     final trimmed = name.trim();
     final trimmedNpsn = npsn.trim();
@@ -57,13 +110,25 @@ class FirestoreService {
     if (await _schoolNpsnExists(trimmedNpsn)) {
       throw StateError('NPSN "$trimmedNpsn" sudah terdaftar.');
     }
+    final normalizedLevel = SchoolLevel.normalize(level, schoolName: trimmed);
     await _schools.add({
       'name': trimmed,
       'npsn': trimmedNpsn,
       'address': address.trim(),
+      'level': normalizedLevel,
       'isActive': true,
       'createdAt': Timestamp.fromDate(DateTime.now()),
     });
+    await logActivity(
+      category: ActivityCategory.school,
+      action: 'create',
+      title: 'Tambah Sekolah: $trimmed',
+      detail: 'Jenjang $normalizedLevel · NPSN $trimmedNpsn',
+      actorUid: actor?.uid ?? '',
+      actorName: actor?.name ?? 'Super Admin',
+      actorRole: actor?.role ?? UserRole.superAdmin,
+      schoolName: trimmed,
+    );
   }
 
   /// Update school info; if the name changed, sync `schoolName` on linked records.
@@ -73,6 +138,8 @@ class FirestoreService {
     required String newName,
     required String newNpsn,
     required String newAddress,
+    String? newLevel,
+    UserModel? actor,
   }) async {
     final trimmedNew = newName.trim();
     final trimmedOld = oldName.trim();
@@ -89,7 +156,22 @@ class FirestoreService {
       'name': trimmedNew,
       'npsn': trimmedNpsn,
       'address': newAddress.trim(),
+      if (newLevel != null)
+        'level': SchoolLevel.normalize(newLevel, schoolName: trimmedNew),
     });
+
+    await logActivity(
+      category: ActivityCategory.school,
+      action: 'update',
+      title: 'Edit Sekolah: $trimmedNew',
+      detail: trimmedNew.toLowerCase() != trimmedOld.toLowerCase()
+          ? 'Nama diubah dari "$trimmedOld" · NPSN $trimmedNpsn'
+          : 'NPSN $trimmedNpsn · ${newAddress.trim()}',
+      actorUid: actor?.uid ?? '',
+      actorName: actor?.name ?? 'Super Admin',
+      actorRole: actor?.role ?? UserRole.superAdmin,
+      schoolName: trimmedNew,
+    );
 
     if (trimmedNew.toLowerCase() == trimmedOld.toLowerCase()) return;
 
@@ -104,11 +186,27 @@ class FirestoreService {
   }
 
   /// Soft delete or restore a school without wiping historical records.
-  Future<void> setSchoolActive(String schoolId, bool isActive) async {
+  Future<void> setSchoolActive(
+    String schoolId,
+    bool isActive, {
+    String schoolName = '',
+    UserModel? actor,
+  }) async {
     await _schools.doc(schoolId).update({
       'isActive': isActive,
       'deletedAt': isActive ? null : Timestamp.fromDate(DateTime.now()),
     });
+    await logActivity(
+      category: ActivityCategory.school,
+      action: isActive ? 'activate' : 'deactivate',
+      title: isActive
+          ? 'Aktifkan Sekolah: ${schoolName.isEmpty ? schoolId : schoolName}'
+          : 'Nonaktifkan Sekolah: ${schoolName.isEmpty ? schoolId : schoolName}',
+      actorUid: actor?.uid ?? '',
+      actorName: actor?.name ?? 'Super Admin',
+      actorRole: actor?.role ?? UserRole.superAdmin,
+      schoolName: schoolName,
+    );
   }
 
   Stream<List<Map<String, dynamic>>> streamSchools({
@@ -130,6 +228,25 @@ class FirestoreService {
             .compareTo(ta?.millisecondsSinceEpoch ?? 0);
       });
       return list;
+    });
+  }
+
+  /// Stream school level ('SMP' or 'SMA') for [schoolName].
+  Stream<String> streamSchoolLevel(String schoolName) {
+    final target = schoolName.trim().toLowerCase();
+    if (target.isEmpty) return Stream.value(SchoolLevel.sma);
+    return _schools.snapshots().map((snapshot) {
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final name = (data['name'] as String? ?? '').trim().toLowerCase();
+        if (name == target) {
+          return SchoolLevel.normalize(
+            data['level'] as String?,
+            schoolName: name,
+          );
+        }
+      }
+      return SchoolLevel.normalize(null, schoolName: target);
     });
   }
 
@@ -200,18 +317,108 @@ class FirestoreService {
     }
   }
 
-  /// Stream users filtered by role (sorted newest first in Dart to avoid composite index)
-  Stream<List<UserModel>> streamUsersByRole(String role) {
+  /// Stream users filtered by role (and optionally by [schoolName]).
+  Stream<List<UserModel>> streamUsersByRole(
+    String role, {
+    String? schoolName,
+  }) {
+    final targetSchool = schoolName?.trim().toLowerCase() ?? '';
     return _users.where('role', isEqualTo: role).snapshots().map((snapshot) {
-      final list = snapshot.docs
+      var list = snapshot.docs
           .map((doc) => UserModel.fromMap(doc.data()))
-          .toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          .toList();
+      if (targetSchool.isNotEmpty) {
+        list = list
+            .where((u) => u.schoolName.trim().toLowerCase() == targetSchool)
+            .toList();
+      }
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
   }
 
-  /// Stream UIDs of rejected students in [schoolName] so Guru views can exclude them.
+  /// Returns true if [schoolName] already has an ACTIVE Admin account (max 1 per school).
+  Future<bool> schoolHasAdmin(
+    String schoolName, {
+    String? excludeUid,
+  }) async {
+    final target = schoolName.trim().toLowerCase();
+    if (target.isEmpty) return false;
+    final snap = await _users.where('role', isEqualTo: UserRole.admin).get();
+    return snap.docs.any((doc) {
+      if (excludeUid != null && doc.id == excludeUid) return false;
+      final data = doc.data();
+      final isActive = data['isActive'] as bool? ?? true;
+      if (!isActive) return false;
+      final name = (data['schoolName'] as String? ?? '').trim().toLowerCase();
+      return name == target;
+    });
+  }
+
+  /// Super Admin updates an Admin's name and/or assigned school (enforcing 1 active admin per school).
+  Future<void> updateAdmin({
+    required UserModel admin,
+    required String newName,
+    required String newSchool,
+    UserModel? actor,
+  }) async {
+    final trimmedName = newName.trim();
+    final trimmedSchool = newSchool.trim();
+    if (admin.isActive &&
+        await schoolHasAdmin(trimmedSchool, excludeUid: admin.uid)) {
+      throw StateError(
+        'Sekolah "$trimmedSchool" sudah memiliki 1 akun Admin aktif.',
+      );
+    }
+    await _users.doc(admin.uid).update({
+      'name': trimmedName,
+      'schoolName': trimmedSchool,
+    });
+    await logActivity(
+      category: ActivityCategory.admin,
+      action: 'update',
+      title: 'Edit Admin: $trimmedName',
+      detail: 'Sekolah: $trimmedSchool (${admin.email})',
+      actorUid: actor?.uid ?? '',
+      actorName: actor?.name ?? 'Super Admin',
+      actorRole: actor?.role ?? UserRole.superAdmin,
+      schoolName: trimmedSchool,
+    );
+  }
+
+  /// Super Admin soft-deletes (deactivates) or reactivates a School Admin.
+  Future<void> setAdminActive({
+    required UserModel admin,
+    required bool isActive,
+    UserModel? actor,
+  }) async {
+    if (isActive &&
+        await schoolHasAdmin(admin.schoolName, excludeUid: admin.uid)) {
+      throw StateError(
+        'Sekolah "${admin.schoolName}" sudah memiliki Admin aktif lain.',
+      );
+    }
+    final now = DateTime.now();
+    await _users.doc(admin.uid).update({
+      'isActive': isActive,
+      'deactivatedByName': isActive ? '' : (actor?.name ?? 'Super Admin'),
+      'deactivatedAt': isActive ? null : Timestamp.fromDate(now),
+    });
+    await logActivity(
+      category: ActivityCategory.admin,
+      action: isActive ? 'activate' : 'deactivate',
+      title: isActive
+          ? 'Aktifkan Admin: ${admin.name}'
+          : 'Nonaktifkan Admin: ${admin.name}',
+      detail: 'Sekolah: ${admin.schoolName} (${admin.email})',
+      actorUid: actor?.uid ?? '',
+      actorName: actor?.name ?? 'Super Admin',
+      actorRole: actor?.role ?? UserRole.superAdmin,
+      schoolName: admin.schoolName,
+    );
+  }
+
+  /// Stream UIDs of rejected or deactivated students in [schoolName] so Guru views can exclude them.
   Stream<Set<String>> streamRejectedStudentUids(String schoolName) {
     final target = schoolName.trim().toLowerCase();
     if (target.isEmpty) return Stream.value(const <String>{});
@@ -221,11 +428,94 @@ class FirestoreService {
             .map((doc) => UserModel.fromMap(doc.data()))
             .where((u) =>
                 u.schoolName.trim().toLowerCase() == target &&
-                u.verificationStatus == VerificationAction.rejected)
+                (u.verificationStatus == VerificationAction.rejected ||
+                    !u.isActive))
             .map((u) => u.uid)
             .toSet();
       },
     );
+  }
+
+  /// Admin Sekolah activates or deactivates a single student account.
+  Future<void> setStudentActive({
+    required UserModel student,
+    required UserModel admin,
+    required bool isActive,
+  }) async {
+    final now = DateTime.now();
+    await _users.doc(student.uid).update({
+      'isActive': isActive,
+      'deactivatedByName': isActive ? '' : admin.name,
+      'deactivatedAt': isActive ? null : Timestamp.fromDate(now),
+    });
+    await logActivity(
+      category: ActivityCategory.studentStatus,
+      action: isActive ? 'activate' : 'deactivate',
+      title: isActive
+          ? 'Aktifkan Siswa: ${student.name}'
+          : 'Nonaktifkan Siswa: ${student.name}',
+      detail: 'Kelas ${student.studentClass.isEmpty ? '-' : student.studentClass}',
+      actorUid: admin.uid,
+      actorName: admin.name,
+      actorRole: admin.role,
+      schoolName: student.schoolName,
+    );
+  }
+
+  /// Admin Sekolah deactivates all active students in [graduatingGrade] (9 for SMP, 12 for SMA).
+  /// Returns the number of deactivated accounts.
+  Future<int> deactivateGraduatingStudents({
+    required String schoolName,
+    required int graduatingGrade,
+    required UserModel admin,
+  }) async {
+    final targetSchool = schoolName.trim().toLowerCase();
+    if (targetSchool.isEmpty) return 0;
+
+    final snap = await _users.where('role', isEqualTo: UserRole.siswa).get();
+    final matchingDocs = snap.docs.where((doc) {
+      final user = UserModel.fromMap(doc.data());
+      return user.schoolName.trim().toLowerCase() == targetSchool &&
+          user.isActive &&
+          user.gradeNumber == graduatingGrade;
+    }).toList();
+
+    if (matchingDocs.isEmpty) return 0;
+
+    final now = Timestamp.fromDate(DateTime.now());
+    const chunkSize = 400;
+    for (var i = 0; i < matchingDocs.length; i += chunkSize) {
+      final end = (i + chunkSize < matchingDocs.length)
+          ? i + chunkSize
+          : matchingDocs.length;
+      final batch = _db.batch();
+      for (final doc in matchingDocs.sublist(i, end)) {
+        batch.update(doc.reference, {
+          'isActive': false,
+          'deactivatedByName': admin.name,
+          'deactivatedAt': now,
+        });
+      }
+      await batch.commit();
+    }
+    await logActivity(
+      category: ActivityCategory.studentStatus,
+      action: 'bulk_deactivate',
+      title: 'Nonaktifkan Massal Kelas $graduatingGrade',
+      detail: '${matchingDocs.length} akun siswa kelas $graduatingGrade dinonaktifkan',
+      actorUid: admin.uid,
+      actorName: admin.name,
+      actorRole: admin.role,
+      schoolName: schoolName,
+    );
+    return matchingDocs.length;
+  }
+
+  /// Update student's class (e.g. "8" for SMP or "11 RPL 1" for SMA).
+  Future<void> updateStudentClass(String uid, String studentClass) async {
+    await _users.doc(uid).update({
+      'studentClass': studentClass.trim(),
+    });
   }
 
   /// Update user's school name (resets teacher verification only for students)
@@ -276,9 +566,23 @@ class FirestoreService {
       createdAt: now,
     );
     await logRef.set(log.toMap());
+    await logActivity(
+      category: ActivityCategory.verification,
+      action: action,
+      title: action == VerificationAction.verified
+          ? 'Verifikasi Siswa: ${student.name}'
+          : 'Tolak Siswa: ${student.name}',
+      detail: note.trim().isEmpty
+          ? 'Kelas ${student.studentClass}'
+          : 'Kelas ${student.studentClass} · Catatan: ${note.trim()}',
+      actorUid: guru.uid,
+      actorName: guru.name,
+      actorRole: guru.role,
+      schoolName: student.schoolName,
+    );
   }
 
-  /// Super Admin verifies or rejects a Guru account and records an audit log
+  /// Admin / Super Admin verifies or rejects a Guru account and records an audit log
   Future<void> setGuruVerification({
     required UserModel guru,
     required UserModel superAdmin,
@@ -309,6 +613,18 @@ class FirestoreService {
       createdAt: now,
     );
     await logRef.set(log.toMap());
+    await logActivity(
+      category: ActivityCategory.verification,
+      action: action,
+      title: action == VerificationAction.verified
+          ? 'Verifikasi Guru: ${guru.name}'
+          : 'Tolak Guru: ${guru.name}',
+      detail: note.trim().isEmpty ? guru.email : '${guru.email} · Catatan: ${note.trim()}',
+      actorUid: superAdmin.uid,
+      actorName: superAdmin.name,
+      actorRole: superAdmin.role,
+      schoolName: guru.schoolName,
+    );
   }
 
   /// Stream student verification & rejection history for [schoolName], newest first
@@ -327,12 +643,18 @@ class FirestoreService {
     });
   }
 
-  /// Stream Guru verification & rejection history (Super Admin), newest first
-  Stream<List<VerificationLogModel>> streamGuruVerificationLogs() {
+  /// Stream Guru verification & rejection history (optionally scoped by [schoolName]), newest first
+  Stream<List<VerificationLogModel>> streamGuruVerificationLogs({
+    String? schoolName,
+  }) {
+    final targetSchool = schoolName?.trim().toLowerCase() ?? '';
     return _verificationLogs.snapshots().map((snapshot) {
       final list = snapshot.docs
           .map((doc) => VerificationLogModel.fromMap(doc.data(), doc.id))
-          .where((l) => l.targetRole == UserRole.guru)
+          .where((l) =>
+              l.targetRole == UserRole.guru &&
+              (targetSchool.isEmpty ||
+                  l.schoolName.trim().toLowerCase() == targetSchool))
           .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -360,35 +682,15 @@ class FirestoreService {
     return deleted;
   }
 
-  /// Resets all Firestore data (including schools, histories, and non-superadmin users),
-  /// leaving only super_admin accounts intact.
+  /// Resets only bully reports (`bully_reports`) annually.
+  /// Schools, user accounts, SOS sessions, and logs are preserved.
   Future<Map<String, int>> resetAnnualDatabase({
     required UserModel superAdmin,
   }) async {
-    final sosSnap = await _sosSessions.get();
     final reportsSnap = await _bullyReports.get();
-    final logsSnap = await _verificationLogs.get();
-    final schoolsSnap = await _schools.get();
-    final usersSnap = await _users.get();
-
-    final nonSuperAdminRefs = usersSnap.docs
-        .where((doc) => (doc.data()['role'] as String? ?? '') != UserRole.superAdmin)
-        .map((doc) => doc.reference)
-        .toList();
-
-    final deletedSos = await _deleteDocsInBatches(
-      sosSnap.docs.map((d) => d.reference).toList(),
-    );
     final deletedReports = await _deleteDocsInBatches(
       reportsSnap.docs.map((d) => d.reference).toList(),
     );
-    final deletedLogs = await _deleteDocsInBatches(
-      logsSnap.docs.map((d) => d.reference).toList(),
-    );
-    final deletedSchools = await _deleteDocsInBatches(
-      schoolsSnap.docs.map((d) => d.reference).toList(),
-    );
-    final deletedUsers = await _deleteDocsInBatches(nonSuperAdminRefs);
 
     final now = DateTime.now();
     await _maintenanceDoc.set({
@@ -396,19 +698,12 @@ class FirestoreService {
       'lastResetAt': Timestamp.fromDate(now),
       'lastResetBy': superAdmin.name,
       'lastResetByUid': superAdmin.uid,
-      'deletedSos': deletedSos,
+      'scope': 'reports_only',
       'deletedReports': deletedReports,
-      'deletedLogs': deletedLogs,
-      'deletedSchools': deletedSchools,
-      'deletedUsers': deletedUsers,
     });
 
     return {
-      'sos': deletedSos,
       'reports': deletedReports,
-      'logs': deletedLogs,
-      'schools': deletedSchools,
-      'users': deletedUsers,
     };
   }
 

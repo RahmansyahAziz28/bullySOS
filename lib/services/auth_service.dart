@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../firebase_options.dart';
+import '../models/activity_log_model.dart';
 import '../models/user_model.dart';
 import '../utils/validators.dart';
 import 'fcm_service.dart';
@@ -95,6 +96,18 @@ class AuthService {
         );
       }
 
+      if (role == UserRole.admin) {
+        final trimmedSchool = schoolName.trim();
+        if (trimmedSchool.isEmpty) {
+          throw StateError('Sekolah wajib dipilih untuk akun Admin.');
+        }
+        if (await _firestoreService.schoolHasAdmin(trimmedSchool)) {
+          throw StateError(
+            'Sekolah "$trimmedSchool" sudah memiliki 1 akun Admin.',
+          );
+        }
+      }
+
       final secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
       final credential = await secondaryAuth.createUserWithEmailAndPassword(
         email: email.trim(),
@@ -108,6 +121,7 @@ class AuthService {
 
       await createdUser.updateDisplayName(name.trim());
 
+      final isAdminRole = role == UserRole.admin;
       final userModel = UserModel(
         uid: createdUser.uid,
         name: name.trim(),
@@ -115,12 +129,27 @@ class AuthService {
         role: role,
         schoolName: schoolName.trim(),
         phone: phone.trim(),
+        isVerifiedByTeacher: isAdminRole,
+        verificationStatus: isAdminRole ? 'verified' : 'pending',
         fcmToken: '',
         createdAt: DateTime.now(),
       );
 
       // Written with the primary authenticated Admin / Super Admin session
       await _firestoreService.saveUser(userModel);
+      if (isAdminRole) {
+        final actor = _auth.currentUser;
+        await _firestoreService.logActivity(
+          category: ActivityCategory.admin,
+          action: 'create',
+          title: 'Tambah Admin: ${name.trim()}',
+          detail: 'Sekolah: ${schoolName.trim()} (${email.trim()})',
+          actorUid: actor?.uid ?? '',
+          actorName: actor?.displayName ?? 'Super Admin',
+          actorRole: UserRole.superAdmin,
+          schoolName: schoolName.trim(),
+        );
+      }
       await secondaryAuth.signOut();
       return userModel;
     } on FirebaseAuthException catch (e) {

@@ -14,11 +14,12 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && (
         request.auth.uid == userId ||
-        (currentUserRole() in ['super_admin', 'guru'] && request.resource.data.role == 'guru')
+        (currentUserRole() == 'super_admin' && request.resource.data.role in ['admin', 'guru']) ||
+        (currentUserRole() in ['admin', 'guru'] && request.resource.data.role == 'guru')
       );
       allow update, delete: if isSignedIn() && (
         request.auth.uid == userId ||
-        currentUserRole() in ['super_admin', 'guru']
+        currentUserRole() in ['super_admin', 'admin', 'guru']
       );
     }
 
@@ -37,7 +38,13 @@ service cloud.firestore {
 
     match /verification_logs/{logId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && currentUserRole() in ['guru', 'super_admin'];
+      allow create: if isSignedIn() && currentUserRole() in ['guru', 'admin', 'super_admin'];
+      allow delete: if isSignedIn() && currentUserRole() == 'super_admin';
+    }
+
+    match /activity_logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && currentUserRole() in ['guru', 'admin', 'super_admin'];
       allow delete: if isSignedIn() && currentUserRole() == 'super_admin';
     }
 
