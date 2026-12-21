@@ -70,7 +70,7 @@ class _ResetCountdownCardState extends State<ResetCountdownCard> {
                     ),
                   ),
                   Text(
-                    'Dijadwalkan 1 Januari $targetYear · hanya akun Super Admin yang tersisa',
+                    'Dijadwalkan 1 Januari $targetYear · hanya Laporan Bullying yang direset',
                     style: const TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 11,
@@ -135,7 +135,7 @@ class _ResetCountdownCardState extends State<ResetCountdownCard> {
                       ),
                     ),
                     const Text(
-                      'Pukul 00:00 WIB · Hanya 2 akun Super Admin yang dipertahankan',
+                      'Pukul 00:00 WIB · Hanya data Laporan Bullying yang direset',
                       style: TextStyle(color: Colors.white70, fontSize: 11),
                     ),
                   ],

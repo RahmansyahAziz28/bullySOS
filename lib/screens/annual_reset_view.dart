@@ -139,7 +139,7 @@ class AnnualResetView extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'Database akan dibersihkan secara otomatis oleh sistem tanpa perlu tindakan manual. Data yang dihapus saat reset tahunan:',
+                    'Sistem membersihkan data laporan secara otomatis setiap tahun tanpa perlu tindakan manual. Data yang dihapus saat reset tahunan:',
                     style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 13,
@@ -147,11 +147,7 @@ class AnnualResetView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const _BulletItem('Seluruh data sekolah'),
-                  const _BulletItem('Seluruh riwayat sinyal SOS'),
-                  const _BulletItem('Seluruh laporan bullying (5W+1H)'),
-                  const _BulletItem('Seluruh log verifikasi'),
-                  const _BulletItem('Seluruh akun Siswa & Guru (Firestore & Auth)'),
+                  const _BulletItem('Seluruh data Laporan Bullying (5W+1H)'),
                   const SizedBox(height: 12),
                   Container(
                     width: double.infinity,
@@ -173,7 +169,7 @@ class AnnualResetView extends StatelessWidget {
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Hanya akun Super Admin yang dipertahankan dan tidak akan terhapus.',
+                            'Data sekolah, seluruh akun (Super Admin, Admin, Guru, Siswa), riwayat SOS, dan log aktivitas tetap dipertahankan.',
                             style: TextStyle(
                               color: AppTheme.textPrimary,
                               fontSize: 12,
