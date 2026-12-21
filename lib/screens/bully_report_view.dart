@@ -119,7 +119,7 @@ class _BullyReportViewState extends State<BullyReportView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const GuideLinkCard(),
+        GuideLinkCard(showPoster: !_isGuru),
         const SizedBox(height: 16),
         if (!_isGuru) ...[
           Container(
