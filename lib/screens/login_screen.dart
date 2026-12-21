@@ -74,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Masukkan email terdaftar (Siswa, Guru, atau Super Admin) untuk mengirim link verifikasi reset password.',
+                'Masukkan email terdaftar (Siswa, Guru, Admin, atau Super Admin) untuk mengirim link verifikasi reset password.',
                 style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
