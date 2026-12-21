@@ -16,10 +16,13 @@ import '../utils/app_theme.dart';
 import '../utils/notification_handler.dart';
 import '../widgets/modern_ui.dart';
 import '../widgets/sos_button.dart';
+import 'activity_history_view.dart';
 import 'annual_reset_view.dart';
 import 'bully_report_view.dart';
 import 'guru_verification_view.dart';
 import 'login_screen.dart';
+import 'manage_admins_view.dart';
+import 'manage_students_view.dart';
 import 'map_screen.dart';
 import 'student_verification_view.dart';
 import 'super_admin_view.dart';
@@ -530,16 +533,45 @@ class _HomeScreenState extends State<HomeScreen> {
             label: 'Sekolah',
           ),
           NavigationDestination(
+            icon: Icon(Icons.admin_panel_settings_outlined),
+            selectedIcon: Icon(Icons.admin_panel_settings_rounded,
+                color: AppTheme.primary),
+            label: 'Admin',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history_rounded, color: AppTheme.primary),
+            label: 'Riwayat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.restart_alt_outlined),
+            selectedIcon:
+                Icon(Icons.restart_alt_rounded, color: AppTheme.primary),
+            label: 'Reset',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: AppTheme.primary),
+            label: 'Akun',
+          ),
+        ];
+      case UserRole.admin:
+        return const [
+          NavigationDestination(
             icon: Icon(Icons.verified_user_outlined),
             selectedIcon:
                 Icon(Icons.verified_user_rounded, color: AppTheme.primary),
             label: 'Verifikasi',
           ),
           NavigationDestination(
-            icon: Icon(Icons.restart_alt_outlined),
-            selectedIcon:
-                Icon(Icons.restart_alt_rounded, color: AppTheme.primary),
-            label: 'Reset Data',
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups_rounded, color: AppTheme.primary),
+            label: 'Siswa',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history_rounded, color: AppTheme.primary),
+            label: 'Riwayat',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
@@ -600,17 +632,49 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (role) {
       case UserRole.superAdmin:
         if (index == 0) return const SuperAdminView();
-        if (index == 1) {
-          return _currentUser != null
-              ? GuruVerificationView(superAdmin: _currentUser!)
-              : const SizedBox.shrink();
-        }
-        if (index == 2) {
+        if (index == 1) return ManageAdminsView(superAdmin: _currentUser);
+        if (index == 2) return const ActivityHistoryView();
+        if (index == 3) {
           return _currentUser != null
               ? AnnualResetView(superAdmin: _currentUser!)
               : const SizedBox.shrink();
         }
-        return _buildSuperAdminAkunTab();
+        return _buildSuperAdminAkunTab(isSuperAdmin: true);
+      case UserRole.admin:
+        return StreamBuilder<bool>(
+          stream: _firestoreService
+              .streamIsSchoolActive(_currentUser?.schoolName ?? ''),
+          initialData: true,
+          builder: (context, schoolSnap) {
+            final schoolActive = schoolSnap.data ?? false;
+            final adminActive = _currentUser?.isActive ?? true;
+            if (index == 3) {
+              return _buildSuperAdminAkunTab(isSuperAdmin: false);
+            }
+            if (!adminActive) {
+              return _buildAdminDeactivatedNotice();
+            }
+            if (!schoolActive) {
+              return _buildInactiveSchoolNotice(isGuru: true);
+            }
+            if (index == 1) {
+              return _currentUser != null
+                  ? ManageStudentsView(admin: _currentUser!)
+                  : const SizedBox.shrink();
+            }
+            if (index == 2) {
+              return ActivityHistoryView(
+                schoolFilter: _currentUser?.schoolName,
+              );
+            }
+            return _currentUser != null
+                ? GuruVerificationView(
+                    superAdmin: _currentUser!,
+                    schoolFilter: _currentUser!.schoolName,
+                  )
+                : const SizedBox.shrink();
+          },
+        );
       case UserRole.guru:
         return StreamBuilder<bool>(
           stream: _firestoreService
@@ -646,8 +710,10 @@ class _HomeScreenState extends State<HomeScreen> {
           initialData: true,
           builder: (context, schoolSnap) {
             final schoolActive = schoolSnap.data ?? false;
+            final isDeactivated = !(_currentUser?.isActive ?? true);
             final isRejected = _currentUser?.verificationStatus == 'rejected';
             if (index == 2) return _buildAkunTab(isGuru: false);
+            if (isDeactivated) return _buildSiswaDeactivatedNotice();
             if (isRejected) return _buildSiswaRejectedNotice();
             if (!schoolActive) return _buildInactiveSchoolNotice(isGuru: false);
             if (index == 0) return _buildSiswaBody();
@@ -657,6 +723,36 @@ class _HomeScreenState extends State<HomeScreen> {
           },
         );
     }
+  }
+
+  Widget _buildAdminDeactivatedNotice() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(20),
+        child: ModernEmptyState(
+          icon: Icons.admin_panel_settings_outlined,
+          accentColor: AppTheme.sosRed,
+          title: 'Akun Admin Dinonaktifkan',
+          subtitle:
+              'Akun Admin Sekolah Anda telah dinonaktifkan oleh Super Admin. Hubungi Super Admin untuk informasi lebih lanjut.',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSiswaDeactivatedNotice() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(20),
+        child: ModernEmptyState(
+          icon: Icons.person_off_rounded,
+          accentColor: AppTheme.sosRed,
+          title: 'Akun Anda Dinonaktifkan',
+          subtitle:
+              'Akun Anda telah dinonaktifkan oleh Admin Sekolah. Akun terkunci dan tidak dapat diaktifkan sendiri. Hubungi Admin Sekolah jika diperlukan.',
+        ),
+      ),
+    );
   }
 
   Widget _buildSiswaRejectedNotice() {
@@ -686,10 +782,10 @@ class _HomeScreenState extends State<HomeScreen> {
           accentColor: isRejected ? AppTheme.sosRed : AppTheme.warningAmber,
           title: isRejected
               ? 'Akun Guru Ditolak'
-              : 'Menunggu Verifikasi Super Admin',
+              : 'Menunggu Verifikasi Admin Sekolah',
           subtitle: isRejected
-              ? 'Verifikasi akun guru Anda ditolak oleh Super Admin. Hubungi Super Admin untuk info lebih lanjut.'
-              : 'Akun guru Anda sedang menunggu verifikasi dari Super Admin sebelum dapat menerima sinyal SOS atau memverifikasi siswa.',
+              ? 'Verifikasi akun guru Anda ditolak oleh Admin Sekolah. Hubungi Admin Sekolah untuk info lebih lanjut.'
+              : 'Akun guru Anda sedang menunggu verifikasi dari Admin Sekolah sebelum dapat menerima sinyal SOS atau memverifikasi siswa.',
         ),
       ),
     );
@@ -1162,6 +1258,137 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _showChangeClassDialog() async {
+    final user = _currentUser;
+    if (user == null || !user.isActive) return;
+
+    final schoolLevel = await _firestoreService
+        .streamSchoolLevel(user.schoolName)
+        .first;
+    if (!mounted) return;
+
+    final grades = SchoolLevel.gradesFor(schoolLevel);
+    int? selectedGrade = grades.contains(user.gradeNumber)
+        ? user.gradeNumber
+        : grades.first;
+
+    // Extract existing jurusan/rombel suffix for SMA (e.g. "11 RPL 1" -> "RPL 1")
+    final existingDetail = user.studentClass
+        .trim()
+        .replaceFirst(RegExp(r'^(1[0-2]|[7-9]|XII|XI|X|IX|VIII|VII)\s*', caseSensitive: false), '')
+        .trim();
+    final detailCtrl = TextEditingController(text: existingDetail);
+    final formKey = GlobalKey<FormState>();
+
+    final savedClass = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Ganti Kelas',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Jenjang: ${SchoolLevel.label(schoolLevel)}',
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<int>(
+                  initialValue: selectedGrade,
+                  isExpanded: true,
+                  decoration: AppTheme.inputDecoration(
+                    label: 'Pilih Kelas',
+                    icon: Icons.class_outlined,
+                  ),
+                  items: grades
+                      .map(
+                        (g) => DropdownMenuItem<int>(
+                          value: g,
+                          child: Text(
+                            'Kelas $g',
+                            style: const TextStyle(color: AppTheme.textPrimary),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setDialogState(() => selectedGrade = v),
+                  validator: (v) => v == null ? 'Pilih kelas' : null,
+                ),
+                if (schoolLevel == SchoolLevel.sma) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: detailCtrl,
+                    style: const TextStyle(color: AppTheme.textPrimary),
+                    validator: (v) {
+                      if (v == null || v.trim().length < 2) {
+                        return 'Isi keterangan kelas (cth: RPL 1)';
+                      }
+                      return null;
+                    },
+                    decoration: AppTheme.inputDecoration(
+                      label: 'Keterangan Kelas (cth: RPL 1)',
+                      icon: Icons.badge_outlined,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: const Text(
+                'Batal',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (!(formKey.currentState?.validate() ?? false)) return;
+                if (selectedGrade == null) return;
+                final detail = detailCtrl.text.trim();
+                final result = schoolLevel == SchoolLevel.sma && detail.isNotEmpty
+                    ? '$selectedGrade $detail'
+                    : '$selectedGrade';
+                Navigator.of(ctx).pop(result);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    detailCtrl.dispose();
+    if (savedClass == null || !mounted) return;
+    try {
+      await _firestoreService.updateStudentClass(user.uid, savedClass);
+      if (!mounted) return;
+      AppTheme.showSnackbar(context, 'Kelas diperbarui menjadi $savedClass.');
+    } catch (e) {
+      if (!mounted) return;
+      AppTheme.showSnackbar(
+        context,
+        'Gagal memperbarui kelas: $e',
+        isError: true,
+      );
+    }
+  }
+
   Future<void> _showChangeSchoolDialog() async {
     final user = _currentUser;
     if (user == null) return;
@@ -1571,7 +1798,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _buildSuperAdminAkunTab() {
+  Widget _buildSuperAdminAkunTab({bool isSuperAdmin = true}) {
     final user = _currentUser;
     if (user == null) {
       return const Center(
@@ -1579,8 +1806,9 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    final roleLabel = isSuperAdmin ? 'Super Admin' : 'Admin Sekolah';
     final initials = user.name.trim().isEmpty
-        ? 'SA'
+        ? (isSuperAdmin ? 'SA' : 'AD')
         : user.name
             .trim()
             .split(RegExp(r'\s+'))
@@ -1613,7 +1841,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          title: user.name.isEmpty ? 'Super Admin' : user.name,
+          title: user.name.isEmpty ? roleLabel : user.name,
           subtitle: user.email,
           badge: Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -1621,9 +1849,9 @@ class _HomeScreenState extends State<HomeScreen> {
               color: Colors.white.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Text(
-              'Super Admin · Aktif',
-              style: TextStyle(
+            child: Text(
+              '$roleLabel · Aktif',
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
@@ -1641,8 +1869,14 @@ class _HomeScreenState extends State<HomeScreen> {
               const ModernSectionHeader(title: 'Informasi Akun'),
               const SizedBox(height: 14),
               _accountRow(
-                  Icons.admin_panel_settings_outlined, 'Peran', 'Super Admin'),
+                  Icons.admin_panel_settings_outlined, 'Peran', roleLabel),
               _accountRow(Icons.email_outlined, 'Email', user.email),
+              if (!isSuperAdmin)
+                _accountRow(
+                  Icons.apartment_rounded,
+                  'Sekolah',
+                  user.schoolName,
+                ),
             ],
           ),
         ),
@@ -1655,9 +1889,9 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const ModernSectionHeader(title: 'Keamanan & Lupa Password'),
               const SizedBox(height: 10),
-              const Text(
-                'Ingin mengubah atau lupa password akun Super Admin? Sistem akan mengirim link verifikasi reset password ke email terdaftar.',
-                style: TextStyle(
+              Text(
+                'Ingin mengubah atau lupa password akun $roleLabel? Sistem akan mengirim link verifikasi reset password ke email terdaftar.',
+                style: const TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
                   height: 1.45,
@@ -1669,7 +1903,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: ElevatedButton.icon(
                   onPressed: _sendAdminPasswordReset,
                   icon: const Icon(Icons.lock_reset_rounded, size: 19),
-                  label: const Text('Kirim Link Reset Password'),
+                  label: const Text('Ganti Password'),
                 ),
               ),
             ],
@@ -1695,11 +1929,13 @@ class _HomeScreenState extends State<HomeScreen> {
             .take(2)
             .map((p) => p[0].toUpperCase())
             .join();
-    final statusText = user.verificationStatus == 'rejected'
-        ? 'Akun ditolak'
-        : (user.isVerifiedByTeacher
-            ? 'Akun sudah terverifikasi'
-            : 'Menunggu verifikasi');
+    final statusText = !user.isActive
+        ? 'Akun dinonaktifkan Admin'
+        : user.verificationStatus == 'rejected'
+            ? 'Akun ditolak'
+            : (user.isVerifiedByTeacher
+                ? 'Akun sudah terverifikasi'
+                : 'Menunggu verifikasi');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
@@ -1820,14 +2056,27 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: _showChangeSchoolDialog,
+                  onPressed: user.isActive ? _showChangeSchoolDialog : null,
                   icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: const Text(
-                    'Ganti Sekolah',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  label: Text(
+                    user.isActive
+                        ? 'Ganti Sekolah'
+                        : 'Akun Dinonaktifkan oleh Admin',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
+              if (!isGuru) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: user.isActive ? _showChangeClassDialog : null,
+                    icon: const Icon(Icons.class_outlined, size: 18),
+                    label: const Text('Ganti Kelas'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
